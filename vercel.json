@@ -46,6 +46,22 @@
       "destination": "/rentals/:id/index.html"
     },
     {
+      "source": "/sales",
+      "destination": "/sales/index.html"
+    },
+    {
+      "source": "/rentals",
+      "destination": "/rentals/index.html"
+    },
+    {
+      "source": "/projects",
+      "destination": "/projects/index.html"
+    },
+    {
+      "source": "/blog",
+      "destination": "/blog/index.html"
+    },
+    {
       "source": "/sitemap.xml",
       "destination": "/sitemap.xml"
     },

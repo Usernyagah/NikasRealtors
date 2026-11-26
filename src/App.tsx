@@ -101,7 +101,6 @@ const App = () => (
             <Route path="/projects/:slug" element={<ProjectDetailsPage />} />
             <Route path="/sales" element={<PropertiesPage />} />
             <Route path="/sales/:id" element={<PropertyDetailsPage />} />
-            <Route path="/properties" element={<Navigate to="/sales" replace />} />
             <Route path="/rentals" element={<RentalsPage />} />
             <Route path="/rentals/:id" element={<PropertyDetailsPage />} />
             <Route path="/properties/:id" element={<PropertyDetailsPage />} />

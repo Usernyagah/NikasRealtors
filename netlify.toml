@@ -91,6 +91,26 @@
   to = "/rentals/:id/index.html"
   status = 200
 
+[[redirects]]
+  from = "/sales"
+  to = "/sales/index.html"
+  status = 200
+
+[[redirects]]
+  from = "/rentals"
+  to = "/rentals/index.html"
+  status = 200
+
+[[redirects]]
+  from = "/projects"
+  to = "/projects/index.html"
+  status = 200
+
+[[redirects]]
+  from = "/blog"
+  to = "/blog/index.html"
+  status = 200
+
 # SPA fallback
 [[redirects]]
   from = "/*"

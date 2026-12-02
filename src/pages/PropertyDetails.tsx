@@ -1,5 +1,5 @@
 import { useEffect, useState, type SyntheticEvent } from "react";
-import { useParams, useNavigate } from "react-router-dom";
+import { useParams, useNavigate, useLocation } from "react-router-dom";
 import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
 import PropertyEnquiryCard from "@/components/PropertyEnquiryCard";
@@ -23,29 +23,37 @@ import { parsePrice } from "@/data/properties";
 const PropertyDetailsPage = () => {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
+  const location = useLocation();
+  const routePrefix = location.pathname.startsWith("/rentals") ? "rentals" : "sales";
   const [lightboxOpen, setLightboxOpen] = useState(false);
   const [selectedImage, setSelectedImage] = useState(0);
   const [property, setProperty] = useState<Property | null>(null);
   const [loading, setLoading] = useState(true);
+  const [fetchError, setFetchError] = useState(false);
 
   useEffect(() => {
     if (!id) {
       setLoading(false);
       return;
     }
+    let active = true;
     const fetchProperty = async () => {
+      setLoading(true);
+      setFetchError(false);
       try {
         const data = await propertiesService.getById(id);
-        if (data) {
+        if (active && data) {
           setProperty(data);
         }
       } catch (error) {
         console.error("Failed to load property:", error);
+        if (active) setFetchError(true);
       } finally {
-        setLoading(false);
+        if (active) setLoading(false);
       }
     };
     fetchProperty();
+    return () => { active = false; };
   }, [id]);
 
   useEffect(() => {
@@ -121,11 +129,33 @@ const PropertyDetailsPage = () => {
         <SEO
           title="Property Listing | Nikas Realty"
           description="View this apartment or home listing with Nikas Realty in Kenya."
-          path={id ? `/properties/${id}` : "/properties"}
+          path={id ? `/${routePrefix}/${encodeURIComponent(id)}` : `/${routePrefix}`}
         />
         <Navbar />
         <div className="container mx-auto px-4 lg:px-8 pt-28 pb-24 flex justify-center">
           <Loader2 className="h-10 w-10 animate-spin text-primary" />
+        </div>
+        <Footer />
+      </div>
+    );
+  }
+
+  if (fetchError) {
+    return (
+      <div className="min-h-screen">
+        <SEO
+          title="Property Listing | Nikas Realty"
+          description="View this apartment or home listing with Nikas Realty in Kenya."
+          path={id ? `/${routePrefix}/${encodeURIComponent(id)}` : `/${routePrefix}`}
+        />
+        <Navbar />
+        <div className="container mx-auto px-4 lg:px-8 pt-28 pb-24 text-center space-y-4">
+          <h1 className="text-2xl font-semibold">Unable to load property right now</h1>
+          <p className="text-muted-foreground text-sm">Please refresh or try again shortly.</p>
+          <div className="flex justify-center gap-3">
+            <Button onClick={() => window.location.reload()}>Retry</Button>
+            <Button variant="outline" onClick={() => navigate(`/${routePrefix}`)}>Browse Listings</Button>
+          </div>
         </div>
         <Footer />
       </div>
@@ -138,7 +168,7 @@ const PropertyDetailsPage = () => {
         <SEO
           title="Property Not Found | Nikas Realty"
           description="This property listing is no longer available. Browse apartments and homes for sale and rent in Kenya with Nikas Realty."
-          path="/properties"
+          path={id ? `/${routePrefix}/${encodeURIComponent(id)}` : `/${routePrefix}`}
           noindex
         />
         <Navbar />

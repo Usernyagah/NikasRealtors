@@ -12,8 +12,24 @@ import {
   Timestamp
 } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
+import { withTimeout, fetchRestDocById, fetchRestCollection } from './restFallback';
 
 const COLLECTION_NAME = 'properties';
+
+const normalizeRestProperty = (data: Record<string, any>): Property => ({
+  ...data,
+  images: data.images || (data.image ? [data.image] : []),
+} as Property);
+
+const fetchPropertyRestById = async (id: string): Promise<Property | null> => {
+  const doc = await fetchRestDocById(COLLECTION_NAME, id);
+  return doc ? normalizeRestProperty(doc) : null;
+};
+
+const fetchPropertiesRestAll = async (): Promise<Property[]> => {
+  const docs = await fetchRestCollection(COLLECTION_NAME);
+  return docs.map(normalizeRestProperty);
+};
 
 export interface AvailableUnitItem {
   title: string;
@@ -115,7 +131,7 @@ export const propertiesService = {
           q = query(q, orderBy('createdAt', 'desc'));
         }
 
-        const querySnapshot = await getDocs(q);
+        const querySnapshot = await withTimeout(getDocs(q));
         let properties = querySnapshot.docs.map(doc => {
           const data = doc.data();
           return {
@@ -156,7 +172,7 @@ export const propertiesService = {
         // If composite index is missing, fetch all and filter/order client-side
         if (indexError.code === 'failed-precondition' || indexError.message?.includes('index')) {
           console.warn('Firestore composite index missing, filtering client-side:', indexError.message);
-          const querySnapshot = await getDocs(collection(db, COLLECTION_NAME));
+          const querySnapshot = await withTimeout(getDocs(collection(db, COLLECTION_NAME)));
           let properties = querySnapshot.docs.map(doc => {
             const data = doc.data();
             return {
@@ -197,7 +213,18 @@ export const propertiesService = {
         throw indexError;
       }
     } catch (error: any) {
-      console.error('Error fetching properties:', error);
+      console.error('Error fetching properties via SDK, trying REST fallback:', error);
+      try {
+        const restProperties = await fetchPropertiesRestAll();
+        let properties = this.applyClientSideFilters(restProperties, filters);
+        if (filters?.page && filters?.limit) {
+          const startIndex = (filters.page - 1) * filters.limit;
+          properties = properties.slice(startIndex, startIndex + filters.limit);
+        }
+        return properties;
+      } catch (restError) {
+        console.error('REST fallback failed for getAll:', restError);
+      }
 
       // Provide helpful error messages
       if (error.code === 'permission-denied') {
@@ -337,7 +364,7 @@ export const propertiesService = {
   async getById(id: string): Promise<Property | null> {
     try {
       const docRef = doc(db, COLLECTION_NAME, id);
-      const docSnap = await getDoc(docRef);
+      const docSnap = await withTimeout(getDoc(docRef));
 
       if (docSnap.exists()) {
         const data = docSnap.data();
@@ -364,8 +391,8 @@ export const propertiesService = {
       }
       return null;
     } catch (error) {
-      console.error('Error fetching property:', error);
-      throw error;
+      console.error('Error fetching property via SDK, trying REST fallback:', error);
+      return await fetchPropertyRestById(id);
     }
   },
 

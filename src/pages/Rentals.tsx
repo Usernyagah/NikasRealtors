@@ -34,6 +34,7 @@ import SEO from "@/components/SEO";
 const RentalsPage = () => {
     const [allRentals, setAllRentals] = useState<Property[]>([]);
     const [loading, setLoading] = useState(true);
+    const [fetchError, setFetchError] = useState(false);
     const [search, setSearch] = useState("");
     const [bedrooms, setBedrooms] = useState("all");
     const [propertyType, setPropertyType] = useState("all");
@@ -44,6 +45,7 @@ const RentalsPage = () => {
     useEffect(() => {
         const fetchRentals = async () => {
             try {
+                setFetchError(false);
                 const data = await propertiesService.getAll();
 
                 // Filter only rental properties
@@ -57,6 +59,7 @@ const RentalsPage = () => {
                 setAllRentals(rentals);
             } catch (error) {
                 console.error("Failed to fetch rentals:", error);
+                setFetchError(true);
                 setAllRentals([]);
             } finally {
                 setLoading(false);
@@ -254,6 +257,13 @@ const RentalsPage = () => {
                         {loading ? (
                             <div className="col-span-full flex justify-center py-12">
                                 <Loader2 className="h-10 w-10 animate-spin text-primary" />
+                            </div>
+                        ) : fetchError ? (
+                            <div className="col-span-full text-center text-muted-foreground py-8 text-lg space-y-3">
+                                <p>Unable to load rental listings right now. Please try refreshing the page.</p>
+                                <Button variant="outline" onClick={() => window.location.reload()}>
+                                    Retry
+                                </Button>
                             </div>
                         ) : sortedRentals.length === 0 ? (
                             <div className="col-span-full text-center text-muted-foreground py-8 text-lg">

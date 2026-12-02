@@ -13,6 +13,7 @@ const MediaWatchPage = () => {
   const navigate = useNavigate();
   const [media, setMedia] = useState<PropertyMedia | null>(null);
   const [loading, setLoading] = useState(true);
+  const [fetchError, setFetchError] = useState(false);
 
   useEffect(() => {
     if (!id) {
@@ -21,11 +22,13 @@ const MediaWatchPage = () => {
     }
 
     const fetchMedia = async () => {
+      setFetchError(false);
       try {
         const data = await mediaService.getById(id);
         setMedia(data);
       } catch (error) {
         console.error('Failed to load video:', error);
+        setFetchError(true);
       } finally {
         setLoading(false);
       }
@@ -55,17 +58,24 @@ const MediaWatchPage = () => {
     return (
       <div className="min-h-screen">
         <SEO
-          title="Video Not Found | Nikas Realty"
-          description="This property video is no longer available. Browse more apartment and home tours from Nikas Realty."
-          path="/media"
-          noindex
+          title={fetchError ? "Property Video Tour | Nikas Realty" : "Video Not Found | Nikas Realty"}
+          description={fetchError ? "Watch property video tours of apartments and homes in Kenya with Nikas Realty." : "This property video is no longer available. Browse more apartment and home tours from Nikas Realty."}
+          path={id ? `/media/${encodeURIComponent(id)}` : "/media"}
+          noindex={!fetchError}
         />
         <Navbar />
         <div className="container mx-auto px-4 py-32 text-center lg:px-8">
-          <h1 className="mb-4 text-2xl font-semibold">Video not found</h1>
-          <Button variant="outline" onClick={() => navigate('/media')}>
-            Back to Media
-          </Button>
+          <h1 className="mb-4 text-2xl font-semibold">
+            {fetchError ? "Unable to load video right now" : "Video not found"}
+          </h1>
+          <div className="flex justify-center gap-3">
+            {fetchError && (
+              <Button onClick={() => window.location.reload()}>Retry</Button>
+            )}
+            <Button variant="outline" onClick={() => navigate('/media')}>
+              Back to Media
+            </Button>
+          </div>
         </div>
         <Footer />
       </div>
@@ -93,7 +103,7 @@ const MediaWatchPage = () => {
             variant="outline"
             size="sm"
             className="border-primary text-primary hover:bg-primary/10"
-            onClick={() => navigate(`/properties/${media.propertyId}`)}
+            onClick={() => navigate(`/sales/${media.propertyId}`)}
           >
             View Property
           </Button>
@@ -120,7 +130,7 @@ const MediaWatchPage = () => {
           <div className="flex flex-col gap-3 sm:flex-row">
             <Button
               className="flex-1 rounded-full gradient-gold text-secondary font-semibold shadow-luxury hover:opacity-90"
-              onClick={() => navigate(`/properties/${media.propertyId}`)}
+              onClick={() => navigate(`/sales/${media.propertyId}`)}
             >
               View Property Details
             </Button>

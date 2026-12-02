@@ -39,6 +39,28 @@
     },
     {
       "source": "/sales/:id",
+      "has": [
+        {
+          "type": "header",
+          "key": "user-agent",
+          "value": ".*(Googlebot|bingbot|WhatsApp|facebookexternalhit|Twitterbot|LinkedInBot|Slackbot).*"
+        }
+      ],
+      "destination": "/api/property-meta?mode=detail&route=sales&id=:id"
+    },
+    {
+      "source": "/rentals/:id",
+      "has": [
+        {
+          "type": "header",
+          "key": "user-agent",
+          "value": ".*(Googlebot|bingbot|WhatsApp|facebookexternalhit|Twitterbot|LinkedInBot|Slackbot).*"
+        }
+      ],
+      "destination": "/api/property-meta?mode=detail&route=rentals&id=:id"
+    },
+    {
+      "source": "/sales/:id",
       "destination": "/sales/:id/index.html"
     },
     {
@@ -60,6 +82,22 @@
     {
       "source": "/blog",
       "destination": "/blog/index.html"
+    },
+    {
+      "source": "/media",
+      "destination": "/media/index.html"
+    },
+    {
+      "source": "/services",
+      "destination": "/services/index.html"
+    },
+    {
+      "source": "/about",
+      "destination": "/about/index.html"
+    },
+    {
+      "source": "/contact",
+      "destination": "/contact/index.html"
     },
     {
       "source": "/sitemap.xml",
@@ -103,6 +141,16 @@
     {
       "source": "/properties",
       "destination": "/sales",
+      "statusCode": 301
+    },
+    {
+      "source": "/properties/",
+      "destination": "/sales",
+      "statusCode": 301
+    },
+    {
+      "source": "/properties/:path+",
+      "destination": "/sales/:path+",
       "statusCode": 301
     },
     {

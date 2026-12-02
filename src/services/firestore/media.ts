@@ -13,8 +13,17 @@ import {
 } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
 import { extractYouTubeVideoId } from '@/utils/youtubeUtils';
+import { withTimeout, fetchRestDocById, fetchRestCollection } from './restFallback';
 
 const COLLECTION_NAME = 'media';
+
+const normalizeMedia = (raw: Record<string, any>): PropertyMedia => {
+  const status = raw.status ? String(raw.status).toLowerCase() : 'draft';
+  return {
+    ...raw,
+    status: status === 'published' ? 'published' : 'draft',
+  } as PropertyMedia;
+};
 
 export interface PropertyMedia {
   id?: string;
@@ -108,6 +117,13 @@ export const mediaService = {
   },
 
   async getPublished() {
+    const sortByCreatedAt = (items: PropertyMedia[]) =>
+      items.sort((a, b) => {
+        const aDate = a.createdAt instanceof Date ? a.createdAt.getTime() : 0;
+        const bDate = b.createdAt instanceof Date ? b.createdAt.getTime() : 0;
+        return bDate - aDate;
+      });
+
     try {
       try {
         const q = query(
@@ -115,7 +131,7 @@ export const mediaService = {
           where('status', 'in', ['published', 'Published']),
           orderBy('createdAt', 'desc')
         );
-        const snapshot = await getDocs(q);
+        const snapshot = await withTimeout(getDocs(q));
         return snapshot.docs.map(mapMediaDoc);
       } catch (indexError: unknown) {
         const err = indexError as { code?: string; message?: string };
@@ -124,18 +140,29 @@ export const mediaService = {
             collection(db, COLLECTION_NAME),
             where('status', 'in', ['published', 'Published'])
           );
-          const snapshot = await getDocs(q);
-          const items = snapshot.docs.map(mapMediaDoc);
-          return items.sort((a, b) => {
-            const aDate = a.createdAt instanceof Date ? a.createdAt.getTime() : 0;
-            const bDate = b.createdAt instanceof Date ? b.createdAt.getTime() : 0;
-            return bDate - aDate;
-          });
+          const snapshot = await withTimeout(getDocs(q));
+          return sortByCreatedAt(snapshot.docs.map(mapMediaDoc));
         }
         throw indexError;
       }
     } catch (error) {
-      console.error('Error fetching published media:', error);
+      console.error('Error fetching published media via SDK, trying REST fallback:', error);
+      try {
+        const docs = await fetchRestCollection(COLLECTION_NAME, {
+          from: [{ collectionId: COLLECTION_NAME }],
+          where: {
+            fieldFilter: {
+              field: { fieldPath: 'status' },
+              op: 'IN',
+              value: { arrayValue: { values: [{ stringValue: 'published' }, { stringValue: 'Published' }] } },
+            },
+          },
+          limit: 1000,
+        });
+        return sortByCreatedAt(docs.map(normalizeMedia));
+      } catch (restError) {
+        console.error('REST fallback failed for published media:', restError);
+      }
       throw error;
     }
   },
@@ -143,14 +170,15 @@ export const mediaService = {
   async getById(id: string): Promise<PropertyMedia | null> {
     try {
       const docRef = doc(db, COLLECTION_NAME, id);
-      const docSnap = await getDoc(docRef);
+      const docSnap = await withTimeout(getDoc(docRef));
       if (docSnap.exists()) {
         return mapMediaDoc(docSnap);
       }
       return null;
     } catch (error) {
-      console.error('Error fetching media item:', error);
-      throw error;
+      console.error('Error fetching media item via SDK, trying REST fallback:', error);
+      const restDoc = await fetchRestDocById(COLLECTION_NAME, id);
+      return restDoc ? normalizeMedia(restDoc) : null;
     }
   },
 

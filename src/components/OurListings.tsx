@@ -91,7 +91,7 @@ const OurListings = () => {
           <div
             key={category.name}
             className="flex items-center justify-between py-2 px-3 rounded-md hover:bg-accent cursor-pointer transition-colors"
-            onClick={() => navigate(`/properties?type=${category.name}`)}
+            onClick={() => navigate(`/sales?type=${category.name}`)}
           >
             <span className="text-sm text-foreground">{category.name}</span>
             <span className="text-sm font-semibold text-primary bg-primary/10 px-2 py-1 rounded-full">

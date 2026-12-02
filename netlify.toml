@@ -56,6 +56,12 @@
   force = true
 
 [[redirects]]
+  from = "/properties/*"
+  to = "/sales/:splat"
+  status = 301
+  force = true
+
+[[redirects]]
   from = "/for-rent"
   to = "/rentals"
   status = 301
@@ -109,6 +115,26 @@
 [[redirects]]
   from = "/blog"
   to = "/blog/index.html"
+  status = 200
+
+[[redirects]]
+  from = "/media"
+  to = "/media/index.html"
+  status = 200
+
+[[redirects]]
+  from = "/services"
+  to = "/services/index.html"
+  status = 200
+
+[[redirects]]
+  from = "/about"
+  to = "/about/index.html"
+  status = 200
+
+[[redirects]]
+  from = "/contact"
+  to = "/contact/index.html"
   status = 200
 
 # SPA fallback

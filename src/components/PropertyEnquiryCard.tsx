@@ -118,7 +118,7 @@ const PropertyEnquiryCard = ({ propertyName, propertyId }: PropertyEnquiryCardPr
 
       // Format WhatsApp message
       const propertyUrl = propertyId
-        ? `${window.location.origin}/properties/${propertyId}`
+        ? `${window.location.origin}/sales/${propertyId}`
         : null;
 
       const lines = [

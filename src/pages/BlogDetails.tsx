@@ -12,6 +12,7 @@ const BlogDetailsPage = () => {
   const navigate = useNavigate();
   const [blog, setBlog] = useState<Blog | null>(null);
   const [loading, setLoading] = useState(true);
+  const [fetchError, setFetchError] = useState(false);
 
   useEffect(() => {
     if (!id) {
@@ -19,11 +20,13 @@ const BlogDetailsPage = () => {
       return;
     }
     const fetchBlog = async () => {
+      setFetchError(false);
       try {
         const data = await blogsService.getById(id);
         setBlog(data);
       } catch (error) {
         console.error("Failed to load blog:", error);
+        setFetchError(true);
       } finally {
         setLoading(false);
       }
@@ -48,17 +51,24 @@ const BlogDetailsPage = () => {
     return (
       <div className="min-h-screen">
         <SEO
-          title="Article Not Found | Nikas Realty"
-          description="This article is no longer available. Browse the Nikas Realty blog for Kenya real estate insights."
-          path="/blog"
-          noindex
+          title={fetchError ? "Real Estate Article | Nikas Realty" : "Article Not Found | Nikas Realty"}
+          description={fetchError ? "Read Nikas Realty insights on apartments and homes in Kenya." : "This article is no longer available. Browse the Nikas Realty blog for Kenya real estate insights."}
+          path={id ? `/blog/${encodeURIComponent(id)}` : "/blog"}
+          noindex={!fetchError}
         />
         <Navbar />
         <div className="container mx-auto px-4 lg:px-8 py-24 text-center">
-          <h1 className="text-2xl font-semibold mb-4">Blog post not found</h1>
-          <Button variant="outline" onClick={() => navigate("/blog")}>
-            Back to Blog
-          </Button>
+          <h1 className="text-2xl font-semibold mb-4">
+            {fetchError ? "Unable to load article right now" : "Blog post not found"}
+          </h1>
+          <div className="flex justify-center gap-3">
+            {fetchError && (
+              <Button onClick={() => window.location.reload()}>Retry</Button>
+            )}
+            <Button variant="outline" onClick={() => navigate("/blog")}>
+              Back to Blog
+            </Button>
+          </div>
         </div>
         <Footer />
       </div>

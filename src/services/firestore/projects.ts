@@ -12,6 +12,7 @@ import {
   Timestamp
 } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
+import { withTimeout, fetchRestDocById, fetchRestCollection } from './restFallback';
 
 const COLLECTION_NAME = 'projects';
 
@@ -231,6 +232,13 @@ export const projectsService = {
 
   // Get published projects (for public pages)
   async getPublished(): Promise<Project[]> {
+    const sortByCreatedAt = (projects: Project[]) =>
+      projects.sort((a, b) => {
+        const aDate = a.createdAt ? (a.createdAt instanceof Date ? a.createdAt.getTime() : new Date(a.createdAt).getTime()) : 0;
+        const bDate = b.createdAt ? (b.createdAt instanceof Date ? b.createdAt.getTime() : new Date(b.createdAt).getTime()) : 0;
+        return bDate - aDate;
+      });
+
     try {
       try {
         const q = query(
@@ -238,7 +246,7 @@ export const projectsService = {
           where('status', '==', 'published'),
           orderBy('createdAt', 'desc')
         );
-        const querySnapshot = await getDocs(q);
+        const querySnapshot = await withTimeout(getDocs(q));
         return querySnapshot.docs.map(doc => {
           const data = doc.data();
           return {
@@ -252,7 +260,7 @@ export const projectsService = {
       } catch (err) {
         // Fallback without composite index
         const q = query(collection(db, COLLECTION_NAME), where('status', '==', 'published'));
-        const querySnapshot = await getDocs(q);
+        const querySnapshot = await withTimeout(getDocs(q));
         const projects = querySnapshot.docs.map(doc => {
           const data = doc.data();
           return {
@@ -264,14 +272,26 @@ export const projectsService = {
           };
         }) as Project[];
 
-        return projects.sort((a, b) => {
-          const aDate = a.createdAt ? (a.createdAt instanceof Date ? a.createdAt.getTime() : new Date(a.createdAt).getTime()) : 0;
-          const bDate = b.createdAt ? (b.createdAt instanceof Date ? b.createdAt.getTime() : new Date(b.createdAt).getTime()) : 0;
-          return bDate - aDate;
-        });
+        return sortByCreatedAt(projects);
       }
     } catch (error) {
-      console.error('Error fetching published projects:', error);
+      console.error('Error fetching published projects via SDK, trying REST fallback:', error);
+      try {
+        const docs = await fetchRestCollection(COLLECTION_NAME, {
+          from: [{ collectionId: COLLECTION_NAME }],
+          where: {
+            fieldFilter: {
+              field: { fieldPath: 'status' },
+              op: 'EQUAL',
+              value: { stringValue: 'published' },
+            },
+          },
+          limit: 500,
+        });
+        return sortByCreatedAt(docs as Project[]);
+      } catch (restError) {
+        console.error('REST fallback failed for published projects:', restError);
+      }
       throw error;
     }
   },
@@ -280,7 +300,7 @@ export const projectsService = {
   async getById(id: string): Promise<Project | null> {
     try {
       const docRef = doc(db, COLLECTION_NAME, id);
-      const docSnap = await getDoc(docRef);
+      const docSnap = await withTimeout(getDoc(docRef));
       if (docSnap.exists()) {
         const data = docSnap.data();
         return {
@@ -293,8 +313,8 @@ export const projectsService = {
       }
       return null;
     } catch (error) {
-      console.error('Error fetching project by id:', error);
-      throw error;
+      console.error('Error fetching project by id via SDK, trying REST fallback:', error);
+      return (await fetchRestDocById(COLLECTION_NAME, id)) as Project | null;
     }
   },
 
@@ -302,7 +322,7 @@ export const projectsService = {
   async getBySlug(slug: string): Promise<Project | null> {
     try {
       const q = query(collection(db, COLLECTION_NAME), where('slug', '==', slug));
-      const querySnapshot = await getDocs(q);
+      const querySnapshot = await withTimeout(getDocs(q));
       if (!querySnapshot.empty) {
         const docSnap = querySnapshot.docs[0];
         const data = docSnap.data();
@@ -316,8 +336,19 @@ export const projectsService = {
       }
       return null;
     } catch (error) {
-      console.error('Error fetching project by slug:', error);
-      throw error;
+      console.error('Error fetching project by slug via SDK, trying REST fallback:', error);
+      const docs = await fetchRestCollection(COLLECTION_NAME, {
+        from: [{ collectionId: COLLECTION_NAME }],
+        where: {
+          fieldFilter: {
+            field: { fieldPath: 'slug' },
+            op: 'EQUAL',
+            value: { stringValue: slug },
+          },
+        },
+        limit: 1,
+      });
+      return (docs[0] as Project) || null;
     }
   },
 

@@ -31,6 +31,7 @@ const PROJECTS_PAGE_DESCRIPTION =
 export const ProjectsPage = () => {
   const [projects, setProjects] = useState<Project[]>([]);
   const [loading, setLoading] = useState(true);
+  const [fetchError, setFetchError] = useState(false);
   const [searchTerm, setSearchTerm] = useState("");
   const [locationFilter, setLocationFilter] = useState("all");
   const [statusFilter, setStatusFilter] = useState("all");
@@ -38,11 +39,13 @@ export const ProjectsPage = () => {
   useEffect(() => {
     const fetchProjects = async () => {
       setLoading(true);
+      setFetchError(false);
       try {
         const published = await projectsService.getPublished();
         setProjects(published);
       } catch (err) {
         console.error("Error fetching projects:", err);
+        setFetchError(true);
       } finally {
         setLoading(false);
       }
@@ -166,6 +169,15 @@ export const ProjectsPage = () => {
           {loading ? (
             <div className="col-span-full flex justify-center py-12">
               <Loader2 className="h-10 w-10 animate-spin text-primary" />
+            </div>
+          ) : fetchError ? (
+            <div className="space-y-3 py-8 text-center text-lg text-muted-foreground">
+              <Building2 className="mx-auto h-10 w-10 text-muted-foreground/40" />
+              <h3 className="font-semibold text-foreground">Unable to Load Projects</h3>
+              <p className="text-sm">We could not load developments right now. Please try again shortly.</p>
+              <Button variant="outline" size="sm" onClick={() => window.location.reload()}>
+                Retry
+              </Button>
             </div>
           ) : filteredProjects.length === 0 ? (
             <div className="space-y-3 py-8 text-center text-lg text-muted-foreground">

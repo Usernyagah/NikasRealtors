@@ -117,7 +117,7 @@ const MediaVideoCard = ({ media }: MediaVideoCardProps) => {
           <Button
             variant="outline"
             className="flex-1 rounded-full border-primary text-primary hover:bg-primary/10"
-            onClick={() => navigate(`/properties/${media.propertyId}`)}
+            onClick={() => navigate(`/sales/${media.propertyId}`)}
           >
             View Property
           </Button>

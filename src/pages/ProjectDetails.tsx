@@ -39,6 +39,7 @@ export const ProjectDetailsPage = () => {
   const [project, setProject] = useState<Project | null>(null);
   const [relatedProjects, setRelatedProjects] = useState<Project[]>([]);
   const [loading, setLoading] = useState(true);
+  const [fetchError, setFetchError] = useState(false);
   const [selectedImage, setSelectedImage] = useState<string>("");
   const [selectedFloorPlan, setSelectedFloorPlan] = useState<ApartmentConfiguration | null>(null);
 
@@ -58,6 +59,7 @@ export const ProjectDetailsPage = () => {
 
     const fetchProjectData = async () => {
       setLoading(true);
+      setFetchError(false);
       try {
         const found = await projectsService.getBySlug(slug);
         
@@ -87,6 +89,7 @@ export const ProjectDetailsPage = () => {
         setRelatedProjects(others);
       } catch (err) {
         console.error("Error fetching project:", err);
+        setFetchError(true);
       } finally {
         setLoading(false);
       }
@@ -141,6 +144,11 @@ export const ProjectDetailsPage = () => {
   if (loading) {
     return (
       <div className="project-detail-page min-h-screen flex flex-col justify-between bg-background">
+        <SEO
+          title="Real Estate Project | Nikas Realty"
+          description="View real estate development details with Nikas Realty in Kenya."
+          path={slug ? `/projects/${encodeURIComponent(slug)}` : "/projects"}
+        />
         <Navbar />
         <div className="flex-1 flex items-center justify-center py-32">
           <Loader2 className="h-10 w-10 animate-spin text-primary" />
@@ -154,19 +162,26 @@ export const ProjectDetailsPage = () => {
     return (
       <div className="project-detail-page min-h-screen flex flex-col justify-between bg-background">
         <SEO
-          title="Project Not Found | Nikas Realty"
-          description="The requested real estate development project is not available or has been unpublished."
-          noindex
+          title={fetchError ? "Real Estate Project | Nikas Realty" : "Project Not Found | Nikas Realty"}
+          description={fetchError ? "View real estate development details with Nikas Realty in Kenya." : "The requested real estate development project is not available or has been unpublished."}
+          path={slug ? `/projects/${encodeURIComponent(slug)}` : "/projects"}
+          noindex={!fetchError}
         />
         <Navbar />
         <div className="container mx-auto px-4 py-32 text-center space-y-4">
           <Building2 className="h-12 w-12 text-muted-foreground/40 mx-auto" />
-          <h1 className="text-3xl font-bold text-foreground">Project Not Found</h1>
+          <h1 className="text-3xl font-bold text-foreground">{fetchError ? "Project Unavailable" : "Project Not Found"}</h1>
           <p className="text-muted-foreground max-w-md mx-auto text-sm">
-            The project development you are looking for is either in draft mode or no longer active on our portal.
+            {fetchError
+              ? "We could not load this project right now. Please refresh or try again shortly."
+              : "The project development you are looking for is either in draft mode or no longer active on our portal."}
           </p>
           <div className="pt-4 flex justify-center gap-3">
-            <Button onClick={() => navigate("/properties")}>Browse Properties</Button>
+            {fetchError ? (
+              <Button onClick={() => window.location.reload()}>Retry</Button>
+            ) : (
+              <Button onClick={() => navigate("/sales")}>Browse Properties</Button>
+            )}
             <Button variant="outline" onClick={() => navigate("/projects")}>View All Projects</Button>
           </div>
         </div>

@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import { Helmet } from "react-helmet-async";
 import { SEO_DEFAULTS, absoluteUrl } from "@/config/seo";
 
@@ -16,8 +17,16 @@ type SEOProps = {
   jsonLd?: JsonLd;
 };
 
-const toAbsoluteUrl = (url: string) =>
-  url.startsWith("http://") || url.startsWith("https://") ? url : absoluteUrl(url);
+const toAbsoluteUrl = (url: string) => {
+  const abs = url.startsWith("http://") || url.startsWith("https://") ? url : absoluteUrl(url);
+  try {
+    const parsed = new URL(abs);
+    const cleanPath = parsed.pathname.length > 1 ? parsed.pathname.replace(/\/+$/, "") : "";
+    return `${parsed.origin}${cleanPath}`;
+  } catch {
+    return abs;
+  }
+};
 
 const SEO = ({
   title,
@@ -38,6 +47,13 @@ const SEO = ({
     ? Array.isArray(structuredData) ? structuredData : [structuredData]
     : [];
   const robots = noindex ? "noindex, nofollow" : "index, follow";
+
+  // Remove static non-Helmet robots/canonical tags so Helmet's values are authoritative and never duplicated.
+  useEffect(() => {
+    document.head
+      .querySelectorAll('link[rel="canonical"]:not([data-rh]), meta[name="robots"]:not([data-rh]), meta[name="googlebot"]:not([data-rh])')
+      .forEach((el) => el.remove());
+  }, [url, robots]);
 
   return (
     <Helmet>

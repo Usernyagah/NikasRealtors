@@ -12,8 +12,17 @@ import {
   Timestamp 
 } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
+import { withTimeout, fetchRestDocById, fetchRestCollection } from './restFallback';
 
 const COLLECTION_NAME = 'blogs';
+
+const normalizeBlog = (raw: Record<string, any>): Blog => {
+  const status = raw.status ? String(raw.status).toLowerCase().trim() : 'draft';
+  return {
+    ...raw,
+    status: status === 'published' ? 'published' : 'draft',
+  } as Blog;
+};
 
 export interface Blog {
   id?: string;
@@ -157,7 +166,7 @@ export const blogsService = {
           where('status', 'in', ['published', 'Published']),
           orderBy('createdAt', 'desc')
         );
-        const querySnapshot = await getDocs(q);
+        const querySnapshot = await withTimeout(getDocs(q));
         const blogs = querySnapshot.docs.map(mapBlogDoc);
 
         if (import.meta.env.DEV) {
@@ -170,7 +179,7 @@ export const blogsService = {
         if (err.code === 'failed-precondition' || err.message?.includes('index')) {
           console.warn('Firestore composite index missing for published blogs, sorting client-side:', err.message);
           const q = query(collection(db, COLLECTION_NAME), where('status', 'in', ['published', 'Published']));
-          const querySnapshot = await getDocs(q);
+          const querySnapshot = await withTimeout(getDocs(q));
           const blogs = sortByCreatedAt(querySnapshot.docs.map(mapBlogDoc));
 
           if (import.meta.env.DEV) {
@@ -182,20 +191,31 @@ export const blogsService = {
         throw indexError;
       }
     } catch (error: any) {
-      console.error('Error fetching published blogs:', error);
-      console.error('Error details:', {
-        message: error?.message,
-        code: error?.code,
-        name: error?.name
-      });
-      
+      console.error('Error fetching published blogs via SDK, trying REST fallback:', error);
+      try {
+        const docs = await fetchRestCollection(COLLECTION_NAME, {
+          from: [{ collectionId: COLLECTION_NAME }],
+          where: {
+            fieldFilter: {
+              field: { fieldPath: 'status' },
+              op: 'IN',
+              value: { arrayValue: { values: [{ stringValue: 'published' }, { stringValue: 'Published' }] } },
+            },
+          },
+          limit: 1000,
+        });
+        return sortByCreatedAt(docs.map(normalizeBlog));
+      } catch (restError) {
+        console.error('REST fallback failed for published blogs:', restError);
+      }
+
       // Provide more helpful error messages
       if (error?.code === 'permission-denied') {
         throw new Error('Permission denied. Please check Firestore security rules allow read access to the "blogs" collection.');
       } else if (error?.code === 'unavailable') {
         throw new Error('Firestore is unavailable. Please check your internet connection and Firebase configuration.');
       }
-      
+
       throw error;
     }
   },
@@ -204,14 +224,14 @@ export const blogsService = {
   async getById(id: string): Promise<Blog | null> {
     try {
       const docRef = doc(db, COLLECTION_NAME, id);
-      const docSnap = await getDoc(docRef);
-      
+      const docSnap = await withTimeout(getDoc(docRef));
+
       if (docSnap.exists()) {
         const data = docSnap.data();
         // Normalize status field
         const status = data.status ? String(data.status).toLowerCase() : 'draft';
         const normalizedStatus = status === 'published' ? 'published' : 'draft';
-        
+
         return {
           id: docSnap.id,
           ...data,
@@ -223,8 +243,9 @@ export const blogsService = {
       }
       return null;
     } catch (error) {
-      console.error('Error fetching blog:', error);
-      throw error;
+      console.error('Error fetching blog via SDK, trying REST fallback:', error);
+      const restDoc = await fetchRestDocById(COLLECTION_NAME, id);
+      return restDoc ? normalizeBlog(restDoc) : null;
     }
   },
 

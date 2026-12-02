@@ -11,6 +11,7 @@ import {
   Timestamp
 } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
+import { withTimeout, fetchRestCollection } from './restFallback';
 
 const COLLECTION_NAME = 'team';
 
@@ -31,7 +32,7 @@ export const teamService = {
   async getAll() {
     try {
       const q = query(collection(db, COLLECTION_NAME), orderBy('createdAt', 'desc'));
-      const querySnapshot = await getDocs(q);
+      const querySnapshot = await withTimeout(getDocs(q));
       return querySnapshot.docs.map(doc => ({
         id: doc.id,
         ...doc.data(),
@@ -39,7 +40,17 @@ export const teamService = {
         updatedAt: doc.data().updatedAt?.toDate(),
       })) as TeamMember[];
     } catch (error) {
-      console.error('Error fetching team members:', error);
+      console.error('Error fetching team members via SDK, trying REST fallback:', error);
+      try {
+        const docs = await fetchRestCollection(COLLECTION_NAME);
+        return (docs as TeamMember[]).sort((a, b) => {
+          const aTime = a.createdAt ? new Date(a.createdAt).getTime() : 0;
+          const bTime = b.createdAt ? new Date(b.createdAt).getTime() : 0;
+          return bTime - aTime;
+        });
+      } catch (restError) {
+        console.error('REST fallback failed for team:', restError);
+      }
       throw error;
     }
   },

@@ -201,13 +201,31 @@ const PublicProjectPage = () => {
   const publicSeo = project?.seo?.searchEngineIndexing === "noindex";
 
   if (loading) {
-    return <div className="project-detail-page min-h-screen bg-background"><Navbar /><div className="flex min-h-[50vh] items-center justify-center"><Loader2 className="h-9 w-9 animate-spin text-primary" /></div><Footer /></div>;
+    return (
+      <div className="project-detail-page min-h-screen bg-background">
+        <SEO
+          title="Real Estate Project | Nikas Realty"
+          description="View real estate development details with Nikas Realty."
+          path={slug ? `/projects/${encodeURIComponent(slug)}` : "/projects"}
+        />
+        <Navbar />
+        <div className="flex min-h-[50vh] items-center justify-center">
+          <Loader2 className="h-9 w-9 animate-spin text-primary" />
+        </div>
+        <Footer />
+      </div>
+    );
   }
 
   if (!project) {
     return (
       <div className="project-detail-page min-h-screen bg-background">
-        <SEO title="Project Not Found | Nikas Realty" description="The requested real estate development is not available." noindex />
+        <SEO
+          title={loadError ? "Project Listing | Nikas Realty" : "Project Not Found | Nikas Realty"}
+          description={loadError ? "View real estate development details with Nikas Realty." : "The requested real estate development is not available."}
+          path={slug ? `/projects/${encodeURIComponent(slug)}` : "/projects"}
+          noindex={!loadError}
+        />
         <Navbar />
         <main className="container mx-auto px-4 py-20 text-center">
           <Building2 className="mx-auto mb-4 h-10 w-10 text-muted-foreground" />

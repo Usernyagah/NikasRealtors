@@ -4,12 +4,23 @@
   "outputDirectory": "dist",
   "rewrites": [
     {
+      "source": "/",
+      "has": [
+        {
+          "type": "header",
+          "key": "user-agent",
+          "value": ".*(Googlebot|bingbot|WhatsApp|facebookexternalhit|Twitterbot|LinkedInBot|Slackbot).*"
+        }
+      ],
+      "destination": "/api/property-meta?mode=home"
+    },
+    {
       "source": "/projects",
       "has": [
         {
           "type": "header",
           "key": "user-agent",
-          "value": ".*(Googlebot|bingbot|WhatsApp|facebookexternalhit).*"
+          "value": ".*(Googlebot|bingbot|WhatsApp|facebookexternalhit|Twitterbot|LinkedInBot|Slackbot).*"
         }
       ],
       "destination": "/api/project-meta"
@@ -20,10 +31,32 @@
         {
           "type": "header",
           "key": "user-agent",
-          "value": ".*(Googlebot|bingbot|WhatsApp|facebookexternalhit).*"
+          "value": ".*(Googlebot|bingbot|WhatsApp|facebookexternalhit|Twitterbot|LinkedInBot|Slackbot).*"
         }
       ],
       "destination": "/api/project-meta?slug=:slug"
+    },
+    {
+      "source": "/sales",
+      "has": [
+        {
+          "type": "header",
+          "key": "user-agent",
+          "value": ".*(Googlebot|bingbot|WhatsApp|facebookexternalhit|Twitterbot|LinkedInBot|Slackbot).*"
+        }
+      ],
+      "destination": "/api/property-meta?mode=list&route=sales"
+    },
+    {
+      "source": "/rentals",
+      "has": [
+        {
+          "type": "header",
+          "key": "user-agent",
+          "value": ".*(Googlebot|bingbot|WhatsApp|facebookexternalhit|Twitterbot|LinkedInBot|Slackbot).*"
+        }
+      ],
+      "destination": "/api/property-meta?mode=list&route=rentals"
     },
     {
       "source": "/projects/:slug",
@@ -101,7 +134,7 @@
     },
     {
       "source": "/sitemap.xml",
-      "destination": "/sitemap.xml"
+      "destination": "/api/sitemap"
     },
     {
       "source": "/robots.txt",

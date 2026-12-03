@@ -1,57 +1,36 @@
-import { FIREBASE_CONFIG } from "../src/config/firebase-config.js";
+import {
+  BOT_USER_AGENT,
+  SITE_URL,
+  asAbsoluteImage,
+  escapeHtml,
+  fetchRestCollectionByStatuses,
+  fetchRestDocById,
+  formatPrice,
+  htmlResponse,
+  injectMetadata,
+  makeMetaDescription,
+  propertyPath,
+  renderListingItems,
+} from "./_firestore.js";
 
-const SITE_URL = "https://nikasrealtors.com";
-const BOT_USER_AGENT = /(Googlebot|bingbot|WhatsApp|facebookexternalhit|Twitterbot|LinkedInBot|Slackbot)/i;
+const PROPERTY_FIELDS = [
+  "title", "status", "location", "description", "price", "priceDaily",
+  "priceMonthly", "priceFrom", "images", "image", "gallery", "createdAt",
+];
 
-const escapeHtml = (value) => String(value ?? "")
-  .replaceAll("&", "&amp;")
-  .replaceAll("<", "&lt;")
-  .replaceAll(">", "&gt;")
-  .replaceAll('"', "&quot;")
-  .replaceAll("'", "&#39;");
+const newestFirst = (a, b) =>
+  new Date(b.publishedAt || b.createdAt || 0).getTime() -
+  new Date(a.publishedAt || a.createdAt || 0).getTime();
 
-const decodeValue = (value) => {
-  if (!value || typeof value !== "object") return value;
-  if ("stringValue" in value) return value.stringValue;
-  if ("integerValue" in value) return Number(value.integerValue);
-  if ("doubleValue" in value) return value.doubleValue;
-  if ("booleanValue" in value) return value.booleanValue;
-  if ("timestampValue" in value) return value.timestampValue;
-  if ("nullValue" in value) return null;
-  if ("arrayValue" in value) return (value.arrayValue.values || []).map(decodeValue);
-  if ("mapValue" in value) return decodeFields(value.mapValue.fields || {});
-  return value;
-};
+const toPropertyItem = (property) => ({
+  name: property.title,
+  location: property.location,
+  path: propertyPath(property),
+  price: formatPrice(property),
+  description: makeMetaDescription(property.description, property.title, property.location || "Kenya"),
+});
 
-const decodeFields = (fields = {}) => Object.fromEntries(
-  Object.entries(fields).map(([key, value]) => [key, decodeValue(value)])
-);
-
-const getProperty = async (id) => {
-  const projectId = process.env.VITE_FIREBASE_PROJECT_ID || FIREBASE_CONFIG.projectId;
-  const apiKey = process.env.VITE_FIREBASE_API_KEY || FIREBASE_CONFIG.apiKey;
-  const url = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(projectId)}/databases/(default)/documents/properties/${encodeURIComponent(id)}?key=${encodeURIComponent(apiKey)}`;
-
-  const response = await fetch(url);
-  if (response.status === 404) return null;
-  if (!response.ok) {
-    throw new Error(`Firestore property lookup failed with HTTP ${response.status}`);
-  }
-
-  const doc = await response.json();
-  if (!doc.fields) return null;
-  return { id, ...decodeFields(doc.fields) };
-};
-
-const formatPrice = (property) => {
-  const rawPrice = property.priceMonthly || property.priceDaily || property.price || property.priceFrom;
-  if (rawPrice === undefined || rawPrice === null || rawPrice === "") return "Price on request";
-  const amount = typeof rawPrice === "number" ? rawPrice.toLocaleString("en-KE") : rawPrice;
-  const period = property.priceMonthly ? " / Month" : property.priceDaily ? " / Day" : "";
-  return `KES ${amount}${period}`;
-};
-
-const getPropertyMetadata = (property, id) => {
+const getPropertyDetailMetadata = (property, id, relatedProperties = []) => {
   const location = property.location || "Kenya";
   const name = property.title || "Property";
   const title = `${name} in ${location} | Nikas Realty`;
@@ -68,18 +47,20 @@ const getPropertyMetadata = (property, id) => {
   const isRental = property.status === "for-rent" || property.status === "For Rent";
   const routePrefix = isRental ? "rentals" : "sales";
   const canonicalUrl = `${SITE_URL}/${routePrefix}/${encodeURIComponent(id)}`;
-  const rawImage = property.images?.[0] || property.image || property.gallery?.[0] || "";
-  const image = rawImage
-    ? (rawImage.startsWith("http") ? rawImage : `${SITE_URL}${rawImage.startsWith("/") ? rawImage : `/${rawImage}`}`)
-    : `${SITE_URL}/logo.png`;
+  const image = asAbsoluteImage(property.images?.[0] || property.image || property.gallery?.[0]);
+
+  const relatedLinks = relatedProperties
+    .filter((p) => p.id && p.id !== id && p.title && propertyPath(p))
+    .slice(0, 8)
+    .map((p) => `<li><a href="${escapeHtml(propertyPath(p))}">${escapeHtml(p.title)} in ${escapeHtml(p.location || "Kenya")}</a></li>`)
+    .join("");
 
   return {
     title,
     description,
     canonicalUrl,
     image,
-    routePrefix,
-    bodyHtml: `<main><nav aria-label="Breadcrumb"><a href="/">Home</a> · <a href="/${routePrefix}">${isRental ? "Rentals" : "Sales"}</a></nav><h1>${escapeHtml(name)}</h1><p>${escapeHtml(location)}</p><p>${escapeHtml(formatPrice(property))}</p><p>${escapeHtml(property.description || description)}</p><p><a href="/${routePrefix}">Browse more properties</a></p></main>`,
+    bodyHtml: `<main><nav aria-label="Breadcrumb"><a href="/">Home</a> · <a href="/${routePrefix}">${isRental ? "Rentals" : "Sales"}</a></nav><h1>${escapeHtml(name)}</h1><p>${escapeHtml(location)}</p><p>${escapeHtml(formatPrice(property) || "Price on request")}</p><p>${escapeHtml(property.description || description)}</p>${relatedLinks ? `<section aria-label="More Properties"><h2>More Properties in Kenya</h2><ul>${relatedLinks}</ul></section>` : ""}<p><a href="/${routePrefix}">Browse more properties</a></p></main>`,
     schema: {
       "@context": "https://schema.org",
       "@type": "RealEstateListing",
@@ -105,61 +86,6 @@ const getPropertyMetadata = (property, id) => {
   };
 };
 
-const injectMetadata = (html, metadata, noindex = false) => {
-  const { title, description, canonicalUrl, image, schema, bodyHtml } = metadata;
-  const replaceTag = (source, expression, tag) => source.replace(expression, tag);
-  let output = replaceTag(html, /<title>[\s\S]*?<\/title>/i, `<title>${escapeHtml(title)}</title>`);
-  output = replaceTag(output, /<meta\s+name=["']description["'][^>]*>/i,
-    `<meta name="description" content="${escapeHtml(description)}" />`);
-  output = replaceTag(output, /<meta\s+name=["']robots["'][^>]*>/i,
-    noindex
-      ? '<meta name="robots" content="noindex, nofollow" />'
-      : '<meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1" />');
-  output = replaceTag(output, /<meta\s+name=["']googlebot["'][^>]*>/i,
-    noindex
-      ? '<meta name="googlebot" content="noindex, nofollow" />'
-      : '<meta name="googlebot" content="index, follow" />');
-  output = replaceTag(output, /<meta\s+property=["']og:title["'][^>]*>/i,
-    `<meta property="og:title" content="${escapeHtml(title)}" />`);
-  output = replaceTag(output, /<meta\s+property=["']og:description["'][^>]*>/i,
-    `<meta property="og:description" content="${escapeHtml(description)}" />`);
-  output = replaceTag(output, /<meta\s+property=["']og:url["'][^>]*>/i,
-    `<meta property="og:url" content="${escapeHtml(canonicalUrl)}" />`);
-  output = replaceTag(output, /<meta\s+property=["']og:image["'][^>]*>/i,
-    `<meta property="og:image" content="${escapeHtml(image)}" />`);
-  output = replaceTag(output, /<meta\s+name=["']twitter:title["'][^>]*>/i,
-    `<meta name="twitter:title" content="${escapeHtml(title)}" />`);
-  output = replaceTag(output, /<meta\s+name=["']twitter:description["'][^>]*>/i,
-    `<meta name="twitter:description" content="${escapeHtml(description)}" />`);
-  output = replaceTag(output, /<meta\s+name=["']twitter:url["'][^>]*>/i,
-    `<meta name="twitter:url" content="${escapeHtml(canonicalUrl)}" />`);
-  output = replaceTag(output, /<meta\s+name=["']twitter:image["'][^>]*>/i,
-    `<meta name="twitter:image" content="${escapeHtml(image)}" />`);
-  output = replaceTag(output, /<link\s+rel=["']canonical["'][^>]*>/i,
-    `<link rel="canonical" href="${escapeHtml(canonicalUrl)}" />`);
-
-  const safeSchema = JSON.stringify(schema).replaceAll("<", "\\u003c");
-  output = output.replace(
-    "</head>",
-    `<script type="application/ld+json" data-nikas-seo-jsonld="true">${safeSchema}</script>\n  </head>`
-  );
-
-  if (bodyHtml) {
-    output = output.replace('<div id="root"></div>', `<div id="root">${bodyHtml}</div>`);
-  }
-
-  return output;
-};
-
-const htmlResponse = (html, status = 200) => new Response(html, {
-  status,
-  headers: {
-    "Content-Type": "text/html; charset=utf-8",
-    "Cache-Control": "public, s-maxage=300, stale-while-revalidate=600",
-    "X-Robots-Tag": status === 404 ? "noindex, nofollow" : "index, follow",
-  },
-});
-
 export const config = { runtime: "edge" };
 
 export default async function handler(request) {
@@ -168,8 +94,9 @@ export default async function handler(request) {
   }
 
   const requestUrl = new URL(request.url);
-  const id = requestUrl.searchParams.get("id");
+  const mode = requestUrl.searchParams.get("mode") || "detail";
   const route = requestUrl.searchParams.get("route") === "rentals" ? "rentals" : "sales";
+  const id = requestUrl.searchParams.get("id");
 
   try {
     const shellResponse = await fetch(new URL("/index.html", request.url));
@@ -178,29 +105,137 @@ export default async function handler(request) {
     }
     const html = await shellResponse.text();
 
+    // HOMEPAGE (/) — always include latest posted properties & projects
+    if (mode === "home") {
+      try {
+        const [projects, salesDocs, rentalDocs] = await Promise.all([
+          fetchRestCollectionByStatuses("projects", ["published"], [
+            "name", "slug", "location", "neighborhood", "shortDescription", "startingPrice", "seo", "publishedAt", "createdAt",
+          ]),
+          fetchRestCollectionByStatuses("properties", ["for-sale", "For Sale"], PROPERTY_FIELDS),
+          fetchRestCollectionByStatuses("properties", ["for-rent", "For Rent"], PROPERTY_FIELDS),
+        ]);
+
+        const projectItems = projects
+          .filter((p) => p.slug && p.name && p.seo?.searchEngineIndexing !== "noindex")
+          .sort(newestFirst)
+          .map((p) => ({
+            name: p.name,
+            location: p.neighborhood ? `${p.neighborhood}, ${p.location}` : p.location,
+            path: `/projects/${encodeURIComponent(p.slug)}`,
+            price: p.startingPrice ? `From KES ${Number(p.startingPrice).toLocaleString("en-KE")}` : "",
+            description: makeMetaDescription(p.shortDescription, p.name, p.location || "Kenya"),
+          }));
+
+        const saleItems = salesDocs.filter((p) => p.title && propertyPath(p)).sort(newestFirst).map(toPropertyItem);
+        const rentalItems = rentalDocs.filter((p) => p.title && propertyPath(p)).sort(newestFirst).map(toPropertyItem);
+        const featured = [...projectItems.slice(0, 6), ...saleItems.slice(0, 24), ...rentalItems.slice(0, 12)];
+
+        return htmlResponse(injectMetadata(html, {
+          title: "Apartments & Homes for Sale and Rent in Kenya | Nikas Realty",
+          description: "Find apartments, houses, maisonettes and luxury homes for sale and rent in Nairobi, Kenya with Nikas Realty.",
+          canonicalUrl: SITE_URL,
+          image: `${SITE_URL}/logo.png`,
+          schema: {
+            "@context": "https://schema.org",
+            "@type": "WebPage",
+            name: "Nikas Realty",
+            url: SITE_URL,
+            mainEntity: [...projectItems, ...saleItems, ...rentalItems].map((item) => ({
+              "@type": "RealEstateListing",
+              name: item.name,
+              url: `${SITE_URL}${item.path}`,
+            })),
+          },
+          bodyHtml: `<main><h1>Nikas Realty — Properties in Kenya</h1><nav aria-label="Main navigation"><a href="/projects">Projects</a> · <a href="/sales">Sales</a> · <a href="/rentals">Rentals</a> · <a href="/blog">Blog</a> · <a href="/services">Services</a> · <a href="/about">About</a> · <a href="/contact">Contact</a></nav><section aria-label="Featured Listings"><h2>Featured Properties &amp; Projects</h2><ul>${renderListingItems(featured)}</ul></section></main>`,
+        }), 200);
+      } catch (err) {
+        console.error("Falling back to static shell for home:", err);
+        return htmlResponse(html, 200);
+      }
+    }
+
+    // LISTINGS (/sales or /rentals) — always serve live sorted listings including newly posted ones
+    if (mode === "list") {
+      const isRentals = route === "rentals";
+      const statuses = isRentals ? ["for-rent", "For Rent"] : ["for-sale", "For Sale"];
+      const title = isRentals
+        ? "Apartments & Houses for Rent in Nairobi, Kenya | Nikas Realty"
+        : "Apartments & Homes for Sale in Nairobi, Kenya | Nikas Realty";
+      const description = isRentals
+        ? "Find apartments and houses for rent in Nairobi, Kenya. Browse rental listings in Westlands, Kilimani, Kileleshwa, Langata, Syokimau and other neighbourhoods with Nikas Realty."
+        : "Browse apartments, houses, maisonettes and luxury homes for sale in Nairobi and across Kenya. View current Nikas Realty listings in Westlands, Kilimani, Kileleshwa, Langata, Syokimau and more.";
+
+      try {
+        const docs = await fetchRestCollectionByStatuses("properties", statuses, PROPERTY_FIELDS);
+        const items = docs.filter((p) => p.title && propertyPath(p)).sort(newestFirst).map(toPropertyItem);
+
+        return htmlResponse(injectMetadata(html, {
+          title,
+          description,
+          canonicalUrl: `${SITE_URL}/${route}`,
+          image: `${SITE_URL}/logo.png`,
+          schema: {
+            "@context": "https://schema.org",
+            "@type": "CollectionPage",
+            name: title,
+            description,
+            url: `${SITE_URL}/${route}`,
+            hasPart: items.map((item) => ({
+              "@type": "RealEstateListing",
+              name: item.name,
+              url: `${SITE_URL}${item.path}`,
+            })),
+          },
+          bodyHtml: `<main><h1>${escapeHtml(title)}</h1><ul>${renderListingItems(items)}</ul><nav aria-label="Main navigation"><a href="/">Home</a> · <a href="/projects">Projects</a> · <a href="/sales">Sales</a> · <a href="/rentals">Rentals</a> · <a href="/blog">Blog</a></nav></main>`,
+        }), 200);
+      } catch (err) {
+        console.error(`Falling back to static /${route}/index.html:`, err);
+        const staticRes = await fetch(new URL(`/${route}/index.html`, request.url));
+        if (staticRes.ok) return htmlResponse(await staticRes.text(), 200);
+        return htmlResponse(html, 200);
+      }
+    }
+
+    // DETAIL (/sales/:id or /rentals/:id)
     if (!id || id.length > 100 || !/^[a-zA-Z0-9_-]+$/.test(id)) {
       return htmlResponse(injectMetadata(html, {
         title: "Property Not Found | Nikas Realty",
         description: "This property listing is no longer available.",
         canonicalUrl: `${SITE_URL}/${route}`,
         image: `${SITE_URL}/logo.png`,
+        noindex: true,
         schema: { "@context": "https://schema.org", "@type": "WebPage", name: "Property Not Found" },
-      }, true), 404);
+      }), 404, true);
     }
 
-    const property = await getProperty(id);
+    const property = await fetchRestDocById("properties", id);
     if (!property || !property.title) {
       return htmlResponse(injectMetadata(html, {
         title: "Property Not Found | Nikas Realty",
         description: "This property listing is no longer available.",
         canonicalUrl: `${SITE_URL}/${route}/${encodeURIComponent(id)}`,
         image: `${SITE_URL}/logo.png`,
+        noindex: true,
         schema: { "@context": "https://schema.org", "@type": "WebPage", name: "Property Not Found" },
-      }, true), 404);
+      }), 404, true);
     }
 
-    const metadata = getPropertyMetadata(property, id);
-    return htmlResponse(injectMetadata(html, metadata, false), 200);
+    const isRental = property.status === "for-rent" || property.status === "For Rent";
+    let related = [];
+    try {
+      const siblingDocs = await fetchRestCollectionByStatuses(
+        "properties",
+        isRental ? ["for-rent", "For Rent"] : ["for-sale", "For Sale"],
+        ["title", "status", "location", "createdAt"]
+      );
+      related = siblingDocs.sort(newestFirst);
+    } catch {
+      // Related cross-links are best-effort; main property still renders cleanly
+    }
+
+    const metadata = getPropertyDetailMetadata(property, id, related);
+    return htmlResponse(injectMetadata(html, metadata), 200, false);
   } catch (error) {
     console.error("Failed to render property metadata:", error);
     return new Response("Unable to render property metadata", {

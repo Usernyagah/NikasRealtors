@@ -1,31 +1,20 @@
 import { FIREBASE_CONFIG } from "../src/config/firebase-config.js";
+import {
+  BOT_USER_AGENT,
+  SITE_URL,
+  asAbsoluteImage,
+  decodeFields,
+  escapeHtml,
+  fetchRestCollectionByStatuses,
+  htmlResponse,
+  injectMetadata,
+  makeMetaDescription,
+  renderListingItems,
+} from "./_firestore.js";
 
-const SITE_URL = "https://nikasrealtors.com";
-const PROJECTS_TITLE = "Real Estate Projects in Kenya | Nikas Realty";
-const PROJECTS_DESCRIPTION = "Browse current real estate projects and developments in Kenya.";
-const BOT_USER_AGENT = /(Googlebot|bingbot|WhatsApp|facebookexternalhit)/i;
-
-const escapeHtml = (value) => String(value ?? "")
-  .replaceAll("&", "&amp;")
-  .replaceAll("<", "&lt;")
-  .replaceAll(">", "&gt;")
-  .replaceAll('"', "&quot;")
-  .replaceAll("'", "&#39;");
-
-const decodeValue = (value) => {
-  if ("stringValue" in value) return value.stringValue;
-  if ("integerValue" in value) return Number(value.integerValue);
-  if ("doubleValue" in value) return value.doubleValue;
-  if ("booleanValue" in value) return value.booleanValue;
-  if ("nullValue" in value) return null;
-  if ("arrayValue" in value) return (value.arrayValue.values || []).map(decodeValue);
-  if ("mapValue" in value) return decodeFields(value.mapValue.fields || {});
-  return value;
-};
-
-const decodeFields = (fields = {}) => Object.fromEntries(
-  Object.entries(fields).map(([key, value]) => [key, decodeValue(value)])
-);
+const PROJECTS_TITLE = "Off-Plan Real Estate Projects in Nairobi | Nikas Realty";
+const PROJECTS_DESCRIPTION =
+  "Explore off-plan apartments and new real estate developments in Nairobi. Compare locations, unit types, amenities and prices with Nikas Realty.";
 
 const getProject = async (slug) => {
   const projectId = process.env.VITE_FIREBASE_PROJECT_ID || FIREBASE_CONFIG.projectId;
@@ -92,16 +81,15 @@ const getProjectMetadata = (project, slug) => {
       .slice(0, 160);
   const description = project.seo?.metaDescription?.trim() || generatedDescription;
   const canonicalUrl = `${SITE_URL}/projects/${encodeURIComponent(slug)}`;
-  const image = project.seo?.socialSharingImage || project.featuredImage ||
-    project.gallery?.[0] || `${SITE_URL}/logo.png`;
-  const absoluteImage = image.startsWith("http") ? image : `${SITE_URL}${image.startsWith("/") ? image : `/${image}`}`;
+  const image = asAbsoluteImage(project.seo?.socialSharingImage || project.featuredImage || project.gallery?.[0]);
   const title = project.seo?.seoTitle?.trim() || generatedTitle;
 
   return {
     title,
     description,
     canonicalUrl,
-    image: absoluteImage,
+    image,
+    bodyHtml: `<main><nav aria-label="Breadcrumb"><a href="/">Home</a> · <a href="/projects">Projects</a> · ${escapeHtml(project.name)}</nav><article><h1>${escapeHtml(project.name)} — ${escapeHtml(location)}</h1><p>${escapeHtml(project.shortDescription || description)}</p><p>${escapeHtml(project.fullDescription || "")}</p><p><a href="/projects">Browse all projects</a></p></article></main>`,
     schema: {
       "@context": "https://schema.org",
       "@type": "RealEstateListing",
@@ -111,7 +99,8 @@ const getProjectMetadata = (project, slug) => {
       image: (project.gallery?.length
         ? [project.featuredImage, ...project.gallery]
         : [project.featuredImage || image])
-        .filter(Boolean),
+        .filter(Boolean)
+        .map(asAbsoluteImage),
       offers: {
         "@type": "AggregateOffer",
         priceCurrency: "KES",
@@ -129,83 +118,6 @@ const getProjectMetadata = (project, slug) => {
     noindex: project.seo?.searchEngineIndexing === "noindex",
   };
 };
-
-const injectMetadata = (html, metadata) => {
-  const { title, description, canonicalUrl, image, schema, noindex } = metadata;
-  const replaceTag = (source, expression, tag) => source.replace(expression, tag);
-  let output = replaceTag(html, /<title>[\s\S]*?<\/title>/i, `<title>${escapeHtml(title)}</title>`);
-  output = replaceTag(
-    output,
-    /<meta\s+name=["']description["'][^>]*>/i,
-    `<meta name="description" content="${escapeHtml(description)}" />`
-  );
-  output = replaceTag(
-    output,
-    /<meta\s+property=["']og:title["'][^>]*>/i,
-    `<meta property="og:title" content="${escapeHtml(title)}" />`
-  );
-  output = replaceTag(
-    output,
-    /<meta\s+property=["']og:description["'][^>]*>/i,
-    `<meta property="og:description" content="${escapeHtml(description)}" />`
-  );
-  output = replaceTag(
-    output,
-    /<meta\s+property=["']og:url["'][^>]*>/i,
-    `<meta property="og:url" content="${escapeHtml(canonicalUrl)}" />`
-  );
-  output = replaceTag(
-    output,
-    /<meta\s+property=["']og:image["'][^>]*>/i,
-    `<meta property="og:image" content="${escapeHtml(image)}" />`
-  );
-  output = replaceTag(
-    output,
-    /<meta\s+name=["']twitter:title["'][^>]*>/i,
-    `<meta name="twitter:title" content="${escapeHtml(title)}" />`
-  );
-  output = replaceTag(
-    output,
-    /<meta\s+name=["']twitter:url["'][^>]*>/i,
-    `<meta name="twitter:url" content="${escapeHtml(canonicalUrl)}" />`
-  );
-  output = replaceTag(
-    output,
-    /<meta\s+name=["']twitter:description["'][^>]*>/i,
-    `<meta name="twitter:description" content="${escapeHtml(description)}" />`
-  );
-  output = replaceTag(
-    output,
-    /<meta\s+name=["']twitter:image["'][^>]*>/i,
-    `<meta name="twitter:image" content="${escapeHtml(image)}" />`
-  );
-  output = replaceTag(
-    output,
-    /<link\s+rel=["']canonical["'][^>]*>/i,
-    `<link rel="canonical" href="${escapeHtml(canonicalUrl)}" />`
-  );
-  if (noindex) {
-    output = replaceTag(output, /<meta\s+name=["']robots["'][^>]*>/i,
-      '<meta name="robots" content="noindex, nofollow" />');
-    output = replaceTag(output, /<meta\s+name=["']googlebot["'][^>]*>/i,
-      '<meta name="googlebot" content="noindex, nofollow" />');
-  }
-
-  const safeSchema = JSON.stringify(schema).replaceAll("<", "\\u003c");
-  return output.replace(
-    "</head>",
-    `<script type="application/ld+json">${safeSchema}</script>\n  </head>`
-  );
-};
-
-const htmlResponse = (html, status = 200, noindex = status === 404) => new Response(html, {
-  status,
-  headers: {
-    "Content-Type": "text/html; charset=utf-8",
-    "Cache-Control": "public, s-maxage=300, stale-while-revalidate=600",
-    "X-Robots-Tag": noindex ? "noindex, nofollow" : "index, follow",
-  },
-});
 
 export const config = { runtime: "edge" };
 
@@ -225,6 +137,20 @@ export default async function handler(request) {
     const html = await shellResponse.text();
 
     if (!slug) {
+      const published = await fetchRestCollectionByStatuses("projects", ["published"], [
+        "name", "slug", "location", "neighborhood", "shortDescription", "startingPrice", "seo", "publishedAt", "createdAt",
+      ]);
+      const items = published
+        .filter((p) => p.slug && p.name && p.seo?.searchEngineIndexing !== "noindex")
+        .sort((a, b) => new Date(b.publishedAt || b.createdAt || 0).getTime() - new Date(a.publishedAt || a.createdAt || 0).getTime())
+        .map((p) => ({
+          name: p.name,
+          location: p.neighborhood ? `${p.neighborhood}, ${p.location}` : p.location,
+          path: `/projects/${encodeURIComponent(p.slug)}`,
+          price: p.startingPrice ? `From KES ${Number(p.startingPrice).toLocaleString("en-KE")}` : "",
+          description: makeMetaDescription(p.shortDescription, p.name, p.location || "Kenya"),
+        }));
+
       return htmlResponse(injectMetadata(html, {
         title: PROJECTS_TITLE,
         description: PROJECTS_DESCRIPTION,
@@ -236,7 +162,13 @@ export default async function handler(request) {
           name: PROJECTS_TITLE,
           description: PROJECTS_DESCRIPTION,
           url: `${SITE_URL}/projects`,
+          hasPart: items.map((item) => ({
+            "@type": "RealEstateListing",
+            name: item.name,
+            url: `${SITE_URL}${item.path}`,
+          })),
         },
+        bodyHtml: `<main><h1>${escapeHtml(PROJECTS_TITLE)}</h1><ul>${renderListingItems(items)}</ul><nav aria-label="Main navigation"><a href="/">Home</a> · <a href="/projects">Projects</a> · <a href="/sales">Sales</a> · <a href="/rentals">Rentals</a> · <a href="/blog">Blog</a></nav></main>`,
       }));
     }
 
@@ -252,7 +184,7 @@ export default async function handler(request) {
           "@type": "WebPage",
           name: "Project Not Found | Nikas Realty",
         },
-      }), 404);
+      }), 404, true);
     }
 
     const project = await getProject(slug);
@@ -268,7 +200,7 @@ export default async function handler(request) {
           "@type": "WebPage",
           name: "Project Not Found | Nikas Realty",
         },
-      }), 404);
+      }), 404, true);
     }
 
     const metadata = getProjectMetadata(project, slug);

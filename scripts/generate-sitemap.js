@@ -521,6 +521,7 @@ export async function generateSitemap() {
       </main>`,
     });
 
+    const homeFeaturedLinks = [...projectItems.slice(0, 6), ...saleItems.slice(0, 24), ...rentalItems.slice(0, 12)];
     writePrerenderedPage('/', {
       title: 'Apartments & Homes for Sale and Rent in Kenya | Nikas Realty',
       description: 'Find apartments, houses, maisonettes and luxury homes for sale and rent in Nairobi, Kenya with Nikas Realty.',
@@ -536,7 +537,7 @@ export async function generateSitemap() {
           url: `${SITE_URL}${item.path}`,
         })),
       },
-      content: `<main><h1>Nikas Realty — Properties in Kenya</h1><nav aria-label="Main navigation"><a href="/projects">Projects</a> · <a href="/sales">Sales</a> · <a href="/rentals">Rentals</a> · <a href="/blog">Blog</a></nav></main>`,
+      content: `<main><h1>Nikas Realty — Properties in Kenya</h1><nav aria-label="Main navigation"><a href="/projects">Projects</a> · <a href="/sales">Sales</a> · <a href="/rentals">Rentals</a> · <a href="/blog">Blog</a> · <a href="/services">Services</a> · <a href="/about">About</a> · <a href="/contact">Contact</a></nav><section aria-label="Featured Listings"><h2>Featured Properties &amp; Projects</h2><ul>${renderLinks(homeFeaturedLinks)}</ul></section></main>`,
     });
 
     for (const blog of blogs) {
@@ -752,7 +753,9 @@ export async function generateSitemap() {
       });
     }
 
-    for (const property of [...sales, ...rentals]) {
+    const allPropertySections = [...sales, ...rentals];
+    for (let idx = 0; idx < allPropertySections.length; idx++) {
+      const property = allPropertySections[idx];
       const route = propertyPath(property);
       const name = property.title;
       const location = property.location || 'Kenya';
@@ -760,12 +763,22 @@ export async function generateSitemap() {
       const image = asAbsoluteImage(property.images?.[0] || property.image || property.gallery?.[0]);
       const title = `${name} in ${location} | Nikas Realty`;
       const price = formatPrice(property) || 'Price on request';
+      const parentPath = route.startsWith('/rentals/') ? '/rentals' : '/sales';
+      const parentLabel = route.startsWith('/rentals/') ? 'Rentals' : 'Sales';
+      const relatedLinks = [];
+      for (let offset = 1; offset <= Math.min(8, allPropertySections.length - 1); offset++) {
+        const nextProp = allPropertySections[(idx + offset) % allPropertySections.length];
+        const nextRoute = propertyPath(nextProp);
+        if (nextRoute && nextRoute !== route) {
+          relatedLinks.push(`<li><a href="${escapeHtml(nextRoute)}">${escapeHtml(nextProp.title)} in ${escapeHtml(nextProp.location || 'Kenya')}</a></li>`);
+        }
+      }
       writePrerenderedPage(route, {
         title,
         description,
         image,
         structuredData: propertyStructuredData(property, route, name, description, image, location),
-        content: `<main><nav aria-label="Breadcrumb"><a href="/">Home</a> · <a href="${route.startsWith('/rentals/') ? '/rentals' : '/sales'}">${route.startsWith('/rentals/') ? 'Rentals' : 'Sales'}</a></nav><h1>${escapeHtml(name)}</h1><p>${escapeHtml(location)}</p><p>${escapeHtml(price)}</p><p>${escapeHtml(property.description || description)}</p><p><a href="${route.startsWith('/rentals/') ? '/rentals' : '/sales'}">Browse more properties</a></p></main>`,
+        content: `<main><nav aria-label="Breadcrumb"><a href="/">Home</a> · <a href="${parentPath}">${parentLabel}</a></nav><h1>${escapeHtml(name)}</h1><p>${escapeHtml(location)}</p><p>${escapeHtml(price)}</p><p>${escapeHtml(property.description || description)}</p><section aria-label="More Properties"><h2>More Properties in Kenya</h2><ul>${relatedLinks.join('')}</ul></section><p><a href="${parentPath}">Browse more properties</a></p></main>`,
       });
     }
   }

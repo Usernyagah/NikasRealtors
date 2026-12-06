@@ -1,6 +1,7 @@
 import {
   SITE_URL,
   escapeXml,
+  fetchAllPropertiesNormalized,
   fetchRestCollectionByStatuses,
   propertyPath,
   toDate,
@@ -12,15 +13,12 @@ export default async function handler(request) {
   const today = new Date().toISOString().slice(0, 10);
 
   try {
-    const [allProjects, salesDocs, rentalDocs, allBlogs, allMedia] = await Promise.all([
+    const [allProjects, allProperties, allBlogs, allMedia] = await Promise.all([
       fetchRestCollectionByStatuses("projects", ["published"], [
         "name", "slug", "seo", "updatedAt", "publishedAt", "createdAt",
       ]),
-      fetchRestCollectionByStatuses("properties", ["for-sale", "For Sale"], [
-        "title", "status", "updatedAt", "createdAt",
-      ]),
-      fetchRestCollectionByStatuses("properties", ["for-rent", "For Rent"], [
-        "title", "status", "updatedAt", "createdAt",
+      fetchAllPropertiesNormalized([
+        "title", "location", "status", "slug", "updatedAt", "createdAt",
       ]),
       fetchRestCollectionByStatuses("blogs", ["published", "Published"], [
         "title", "status", "publishedAt", "createdAt", "updatedAt",
@@ -38,7 +36,7 @@ export default async function handler(request) {
       .filter((p) => p.slug && p.name && p.seo?.searchEngineIndexing !== "noindex")
       .sort(newestFirst);
 
-    const properties = [...salesDocs, ...rentalDocs]
+    const properties = allProperties
       .filter((p) => p.title && propertyPath(p))
       .sort(newestFirst);
 

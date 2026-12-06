@@ -29,12 +29,16 @@ import { getPropertyImageUrl } from "@/utils/imageUtils";
 import { PROPERTY_IMAGE_FALLBACK } from "@/constants/propertyImages";
 import { getPropertyDetailPath } from "@/utils/propertyRoutes";
 
+const HOME_INITIAL_COUNT = 9;
+const PAGE_INITIAL_COUNT = 18;
+
 const Properties = ({ headingAsPage = false }: { headingAsPage?: boolean }) => {
   const HeadingTag = headingAsPage ? "h1" : "h2";
   const navigate = useNavigate();
   const [allProperties, setAllProperties] = useState<Property[]>([]);
   const [loading, setLoading] = useState(true);
   const [fetchError, setFetchError] = useState(false);
+  const [visibleCount, setVisibleCount] = useState(headingAsPage ? PAGE_INITIAL_COUNT : HOME_INITIAL_COUNT);
   const [search, setSearch] = useState("");
   const [bedrooms, setBedrooms] = useState("all");
   const [featuredOnly, setFeaturedOnly] = useState(false);
@@ -339,7 +343,8 @@ const Properties = ({ headingAsPage = false }: { headingAsPage?: boolean }) => {
               )}
             </div>
           ) : (
-            sortedProperties.map((property) => {
+            <>
+              {sortedProperties.slice(0, visibleCount).map((property) => {
               const mainImage = getPropertyImageUrl(
                 property.images?.[0] || property.image || PROPERTY_IMAGE_FALLBACK,
                 'card'
@@ -539,9 +544,28 @@ const Properties = ({ headingAsPage = false }: { headingAsPage?: boolean }) => {
                   </CardFooter>
                 </Card>
               );
-            })
+            })}
+            </>
           )}
         </div>
+        {!loading && !fetchError && sortedProperties.length > 0 && (visibleCount < sortedProperties.length || !headingAsPage) && (
+          <div className="mt-10 flex flex-wrap justify-center gap-4">
+            {visibleCount < sortedProperties.length && (
+              <Button
+                variant="outline"
+                size="lg"
+                onClick={() => setVisibleCount((c) => c + PAGE_INITIAL_COUNT)}
+              >
+                Load More Properties ({sortedProperties.length - visibleCount} remaining)
+              </Button>
+            )}
+            {!headingAsPage && (
+              <Button asChild size="lg" className="gradient-gold text-secondary font-semibold">
+                <Link to="/sales">View All Properties for Sale</Link>
+              </Button>
+            )}
+          </div>
+        )}
       </div>
     </section>
   );
@@ -597,7 +621,7 @@ const FeaturedPropertiesSlides = ({
             <Link to={p.href} className="block h-full">
               <div className="rounded-xl overflow-hidden shadow-card bg-card group h-full">
                 <div className="relative h-56 sm:h-64 md:h-72 overflow-hidden">
-                  <img src={p.image} alt={p.title} className="w-full h-full object-cover group-hover:scale-110 transition-smooth" />
+                  <img src={p.image} alt={p.title} loading="lazy" className="w-full h-full object-cover group-hover:scale-110 transition-smooth" />
                   <Badge className="absolute top-3 right-3 gradient-gold text-secondary font-semibold">Hot</Badge>
                 </div>
                 <div className="p-4">

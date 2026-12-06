@@ -8,6 +8,7 @@ import { validateName, validatePhone } from '@/utils/validate';
 interface PropertyEnquiryCardProps {
   propertyName?: string;
   propertyId?: string;
+  propertyPath?: string;
 }
 
 const TIME_OPTIONS = [
@@ -27,7 +28,7 @@ const TIME_OPTIONS = [
   '06:00 PM',
 ];
 
-const PropertyEnquiryCard = ({ propertyName, propertyId }: PropertyEnquiryCardProps) => {
+const PropertyEnquiryCard = ({ propertyName, propertyId, propertyPath }: PropertyEnquiryCardProps) => {
   const [showForm, setShowForm] = useState(false);
   const [formData, setFormData] = useState({
     name: '',
@@ -117,9 +118,11 @@ const PropertyEnquiryCard = ({ propertyName, propertyId }: PropertyEnquiryCardPr
       }
 
       // Format WhatsApp message
-      const propertyUrl = propertyId
-        ? `${window.location.origin}/sales/${propertyId}`
-        : null;
+      const propertyUrl = propertyPath
+        ? `${window.location.origin}${propertyPath}`
+        : propertyId
+          ? `${window.location.origin}/sales/${propertyId}`
+          : null;
 
       const lines = [
         `*REQUEST A SHOWING*`,

@@ -1,4 +1,10 @@
 import { FIREBASE_CONFIG } from "../src/config/firebase-config.js";
+import {
+  assignUniquePropertySlugs,
+  buildPropertyBaseSlug,
+  normalizePropertyDescription,
+  normalizePropertyTitle,
+} from "../src/utils/propertySlug.js";
 
 export const SITE_URL = "https://nikasrealtors.com";
 export const BOT_USER_AGENT = /(Googlebot|bingbot|WhatsApp|facebookexternalhit|Twitterbot|LinkedInBot|Slackbot)/i;
@@ -128,7 +134,24 @@ export const propertyPath = (property) => {
     : status === "for-sale" || status === "for sale"
       ? "sales"
       : null;
-  return section && property.id ? `/${section}/${encodeURIComponent(property.id)}` : null;
+  const segment = property?.slug || (property?.title ? buildPropertyBaseSlug(property) : property?.id);
+  return section && segment ? `/${section}/${encodeURIComponent(segment)}` : null;
+};
+
+export const fetchAllPropertiesNormalized = async (fieldPaths) => {
+  const fields = fieldPaths
+    ? Array.from(new Set([...fieldPaths, "title", "location", "status", "slug", "createdAt"]))
+    : undefined;
+  const [salesDocs, rentalDocs] = await Promise.all([
+    fetchRestCollectionByStatuses("properties", ["for-sale", "For Sale"], fields),
+    fetchRestCollectionByStatuses("properties", ["for-rent", "For Rent"], fields),
+  ]);
+  const normalized = [...salesDocs, ...rentalDocs].map((p) => ({
+    ...p,
+    title: normalizePropertyTitle(p.title),
+    description: p.description !== undefined ? normalizePropertyDescription(p.description) : p.description,
+  }));
+  return assignUniquePropertySlugs(normalized);
 };
 
 export const formatPrice = (property) => {

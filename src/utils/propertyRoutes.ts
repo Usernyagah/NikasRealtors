@@ -1,11 +1,15 @@
 import type { Property } from "@/services/firestore/properties";
+import { buildPropertyBaseSlug } from "./propertySlug";
 
-export const getPropertyDetailPath = (property: Pick<Property, "id" | "status">) => {
-  if (!property.id) return "/sales";
+export const getPropertyDetailPath = (
+  property: Pick<Property, "id" | "slug" | "title" | "location" | "status">
+) => {
+  const segment = property.slug || (property.title ? buildPropertyBaseSlug(property) : property.id);
+  if (!segment) return "/sales";
 
-  const isRental = ["for-rent", "for rent"].includes(property.status.toLowerCase());
-  const isSale = ["for-sale", "for sale"].includes(property.status.toLowerCase());
-  const route = isRental ? "rentals" : isSale ? "sales" : "properties";
+  const status = String(property.status || "").toLowerCase();
+  const isRental = ["for-rent", "for rent"].includes(status);
+  const route = isRental ? "rentals" : "sales";
 
-  return `/${route}/${encodeURIComponent(property.id)}`;
+  return `/${route}/${encodeURIComponent(segment)}`;
 };

@@ -1,5 +1,5 @@
 import { useEffect, useState, type SyntheticEvent } from "react";
-import { useParams, useNavigate, useLocation } from "react-router-dom";
+import { useParams, useNavigate, useLocation, Navigate } from "react-router-dom";
 import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
 import PropertyEnquiryCard from "@/components/PropertyEnquiryCard";
@@ -16,6 +16,7 @@ import { descriptionToParagraphs, contentToParagraphs } from "@/utils/text";
 import { formatPostedDate } from "@/utils/dateUtils";
 import { getPropertyAmenities } from "@/utils/propertyUtils";
 import { hasAvailableUnitsData } from "@/utils/propertyFormUtils";
+import { getPropertyDetailPath } from "@/utils/propertyRoutes";
 import SEO from "@/components/SEO";
 import { SITE_URL, absoluteUrl } from "@/config/seo";
 import { parsePrice } from "@/data/properties";
@@ -28,6 +29,7 @@ const PropertyDetailsPage = () => {
   const [lightboxOpen, setLightboxOpen] = useState(false);
   const [selectedImage, setSelectedImage] = useState(0);
   const [property, setProperty] = useState<Property | null>(null);
+  const [matchedById, setMatchedById] = useState(false);
   const [loading, setLoading] = useState(true);
   const [fetchError, setFetchError] = useState(false);
 
@@ -40,10 +42,12 @@ const PropertyDetailsPage = () => {
     const fetchProperty = async () => {
       setLoading(true);
       setFetchError(false);
+      setMatchedById(false);
       try {
-        const data = await propertiesService.getById(id);
-        if (active && data) {
-          setProperty(data);
+        const result = await propertiesService.getBySlugOrId(id);
+        if (active && result.property) {
+          setProperty(result.property);
+          setMatchedById(result.matchedById);
         }
       } catch (error) {
         console.error("Failed to load property:", error);
@@ -181,6 +185,11 @@ const PropertyDetailsPage = () => {
     );
   }
 
+  const canonicalPath = getPropertyDetailPath(property);
+  if (matchedById && canonicalPath !== location.pathname) {
+    return <Navigate to={canonicalPath} replace />;
+  }
+
   const isRental = property.status === 'for-rent' || property.status === 'For Rent';
   const priceNum = typeof property.price === "number" ? property.price : parsePrice(String(property.price || 0));
   const listingImage = displayImages[0]?.startsWith("http")
@@ -247,7 +256,7 @@ const PropertyDetailsPage = () => {
     "@type": schemaType,
     name: property.title,
     description: listingDescription,
-    url: absoluteUrl(`/${isRental ? "rentals" : "sales"}/${encodeURIComponent(property.id || id || "")}`),
+    url: absoluteUrl(canonicalPath),
     image: images.length > 0 ? images.map(img => img.startsWith("http") ? img : absoluteUrl(img)) : [listingImage],
     datePosted: property.createdAt ? new Date(property.createdAt).toISOString() : undefined,
     dateModified: property.updatedAt ? new Date(property.updatedAt).toISOString() : undefined,
@@ -323,7 +332,7 @@ const PropertyDetailsPage = () => {
       <SEO
         title={seoTitle}
         description={seoDescription}
-        path={`/${isRental ? "rentals" : "sales"}/${encodeURIComponent(property.id || id || "")}`}
+        path={canonicalPath}
         image={listingImage}
         jsonLd={listingJsonLd}
       />
@@ -615,7 +624,7 @@ const PropertyDetailsPage = () => {
           {/* Right Column - Contact / Booking Form */}
           <div className="md:col-span-1 space-y-6">
             <div className="md:sticky md:top-24">
-              <PropertyEnquiryCard propertyName={property.title} propertyId={property.id} />
+              <PropertyEnquiryCard propertyName={property.title} propertyId={property.id} propertyPath={canonicalPath} />
             </div>
             <OurListings />
             <LatestListings />

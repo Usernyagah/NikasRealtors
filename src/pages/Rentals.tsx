@@ -31,10 +31,13 @@ import { getPropertyDetailPath } from "@/utils/propertyRoutes";
 import SEO from "@/components/SEO";
 
 
+const RENTALS_PAGE_SIZE = 18;
+
 const RentalsPage = () => {
     const [allRentals, setAllRentals] = useState<Property[]>([]);
     const [loading, setLoading] = useState(true);
     const [fetchError, setFetchError] = useState(false);
+    const [visibleCount, setVisibleCount] = useState(RENTALS_PAGE_SIZE);
     const [search, setSearch] = useState("");
     const [bedrooms, setBedrooms] = useState("all");
     const [propertyType, setPropertyType] = useState("all");
@@ -270,7 +273,8 @@ const RentalsPage = () => {
                                 No rental properties match your search.
                             </div>
                         ) : (
-                            sortedRentals.map((property) => {
+                            <>
+                            {sortedRentals.slice(0, visibleCount).map((property) => {
                                 const mainImage = getPropertyImageUrl(
                                     property.images?.[0] || property.image || PROPERTY_IMAGE_FALLBACK,
                                     'card'
@@ -376,9 +380,21 @@ const RentalsPage = () => {
                                     </Card>
                                     </Link>
                                 );
-                            })
+                            })}
+                            </>
                         )}
                     </div>
+                    {!loading && !fetchError && visibleCount < sortedRentals.length && (
+                        <div className="mt-10 flex justify-center">
+                            <Button
+                                variant="outline"
+                                size="lg"
+                                onClick={() => setVisibleCount((c) => c + RENTALS_PAGE_SIZE)}
+                            >
+                                Load More Rentals ({sortedRentals.length - visibleCount} remaining)
+                            </Button>
+                        </div>
+                    )}
                 </div>
             </section>
 

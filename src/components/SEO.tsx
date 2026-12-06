@@ -48,10 +48,10 @@ const SEO = ({
     : [];
   const robots = noindex ? "noindex, nofollow" : "index, follow";
 
-  // Remove static non-Helmet robots/canonical tags so Helmet's values are authoritative and never duplicated.
+  // Remove static non-Helmet robots/canonical/keywords tags so Helmet's values are authoritative and never duplicated.
   useEffect(() => {
     document.head
-      .querySelectorAll('link[rel="canonical"]:not([data-rh]), meta[name="robots"]:not([data-rh]), meta[name="googlebot"]:not([data-rh])')
+      .querySelectorAll('link[rel="canonical"]:not([data-rh]), meta[name="robots"]:not([data-rh]), meta[name="googlebot"]:not([data-rh]), meta[name="keywords"]:not([data-rh])')
       .forEach((el) => el.remove());
   }, [url, robots]);
 
@@ -59,7 +59,6 @@ const SEO = ({
     <Helmet>
       <title>{title}</title>
       <meta name="description" content={description} />
-      <meta name="keywords" content={keywords} />
       <meta name="robots" content={robots} />
       <meta name="googlebot" content={robots} />
       <link rel="canonical" href={url} />

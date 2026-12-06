@@ -13,22 +13,33 @@ import {
 } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
 import { withTimeout, fetchRestDocById, fetchRestCollection } from './restFallback';
+import {
+  assignUniquePropertySlugs,
+  buildPropertyBaseSlug,
+  normalizePropertyDescription,
+  normalizePropertyTitle,
+} from '@/utils/propertySlug';
 
 const COLLECTION_NAME = 'properties';
 
-const normalizeRestProperty = (data: Record<string, any>): Property => ({
+let allPropertiesCache: { data: Property[]; expiresAt: number } | null = null;
+const CACHE_TTL_MS = 60_000;
+
+const normalizePropertyRecord = (data: Record<string, any>): Property => ({
   ...data,
+  title: normalizePropertyTitle(data.title),
+  description: normalizePropertyDescription(data.description),
   images: data.images || (data.image ? [data.image] : []),
 } as Property);
 
 const fetchPropertyRestById = async (id: string): Promise<Property | null> => {
   const doc = await fetchRestDocById(COLLECTION_NAME, id);
-  return doc ? normalizeRestProperty(doc) : null;
+  return doc ? normalizePropertyRecord(doc) : null;
 };
 
 const fetchPropertiesRestAll = async (): Promise<Property[]> => {
   const docs = await fetchRestCollection(COLLECTION_NAME);
-  return docs.map(normalizeRestProperty);
+  return assignUniquePropertySlugs(docs.map(normalizePropertyRecord)) as Property[];
 };
 
 export interface AvailableUnitItem {
@@ -55,6 +66,7 @@ export interface PaymentPlanSection {
 
 export interface Property {
   id?: string;
+  slug?: string;
   title: string;
   description: string;
   type: string;
@@ -134,15 +146,22 @@ export const propertiesService = {
         const querySnapshot = await withTimeout(getDocs(q));
         let properties = querySnapshot.docs.map(doc => {
           const data = doc.data();
-          return {
+          return normalizePropertyRecord({
             id: doc.id,
             ...data,
-            // Ensure images array is properly set
-            images: data.images || (data.image ? [data.image] : []),
             createdAt: data.createdAt?.toDate(),
             updatedAt: data.updatedAt?.toDate(),
-          };
-        }) as Property[];
+          });
+        });
+
+        // Resolve collision-free readable slugs deterministically when fetching unfiltered collection
+        const isUnfiltered = !filters?.type && !filters?.status && filters?.featured === undefined;
+        if (isUnfiltered) {
+          properties = assignUniquePropertySlugs(properties) as Property[];
+          allPropertiesCache = { data: properties, expiresAt: Date.now() + CACHE_TTL_MS };
+        } else {
+          properties = assignUniquePropertySlugs(properties) as Property[];
+        }
 
         if (import.meta.env.DEV) {
           console.log(`Fetched ${properties.length} properties from Firestore`);
@@ -173,17 +192,18 @@ export const propertiesService = {
         if (indexError.code === 'failed-precondition' || indexError.message?.includes('index')) {
           console.warn('Firestore composite index missing, filtering client-side:', indexError.message);
           const querySnapshot = await withTimeout(getDocs(collection(db, COLLECTION_NAME)));
-          let properties = querySnapshot.docs.map(doc => {
-            const data = doc.data();
-            return {
-              id: doc.id,
-              ...data,
-              // Ensure images array is properly set
-              images: data.images || (data.image ? [data.image] : []),
-              createdAt: data.createdAt?.toDate(),
-              updatedAt: data.updatedAt?.toDate(),
-            };
-          }) as Property[];
+          let properties = assignUniquePropertySlugs(
+            querySnapshot.docs.map(doc => {
+              const data = doc.data();
+              return normalizePropertyRecord({
+                id: doc.id,
+                ...data,
+                createdAt: data.createdAt?.toDate(),
+                updatedAt: data.updatedAt?.toDate(),
+              });
+            })
+          ) as Property[];
+          allPropertiesCache = { data: properties, expiresAt: Date.now() + CACHE_TTL_MS };
 
           if (import.meta.env.DEV) {
             console.log(`Fetched ${properties.length} properties from Firestore (fallback mode)`);
@@ -368,24 +388,12 @@ export const propertiesService = {
 
       if (docSnap.exists()) {
         const data = docSnap.data();
-        const property = {
+        const property = normalizePropertyRecord({
           id: docSnap.id,
           ...data,
-          // Ensure images array is properly set
-          images: data.images || (data.image ? [data.image] : []),
           createdAt: data.createdAt?.toDate(),
           updatedAt: data.updatedAt?.toDate(),
-        } as Property;
-
-        if (import.meta.env.DEV) {
-          console.log('Property fetched by ID:', {
-            id: property.id,
-            title: property.title,
-            images: property.images,
-            image: property.image,
-            hasImages: !!property.images && property.images.length > 0
-          });
-        }
+        });
 
         return property;
       }
@@ -394,6 +402,40 @@ export const propertiesService = {
       console.error('Error fetching property via SDK, trying REST fallback:', error);
       return await fetchPropertyRestById(id);
     }
+  },
+
+  // Resolve a property by readable slug OR legacy document ID (with collision-free slug attached)
+  async getBySlugOrId(slugOrId: string): Promise<{ property: Property | null; matchedById: boolean }> {
+    const clean = decodeURIComponent(slugOrId).trim();
+    if (!clean) return { property: null, matchedById: false };
+
+    const findInList = (list: Property[]) => {
+      const bySlug = list.find((p) => p.slug === clean);
+      if (bySlug) return { property: bySlug, matchedById: false };
+      const byId = list.find((p) => p.id === clean);
+      if (byId) return { property: byId, matchedById: true };
+      return null;
+    };
+
+    if (allPropertiesCache && allPropertiesCache.expiresAt > Date.now()) {
+      const cachedHit = findInList(allPropertiesCache.data);
+      if (cachedHit) return cachedHit;
+    }
+
+    const all = await this.getAll();
+    const hit = findInList(all);
+    if (hit) return hit;
+
+    // Fallback direct ID lookup in case a property was just created
+    const direct = await this.getById(clean);
+    if (direct) {
+      return {
+        property: { ...direct, slug: direct.slug || buildPropertyBaseSlug(direct) },
+        matchedById: true,
+      };
+    }
+
+    return { property: null, matchedById: false };
   },
 
   // Create property
@@ -406,13 +448,39 @@ export const propertiesService = {
           ? [property.image]
           : [];
 
+      const cleanedTitle = normalizePropertyTitle(property.title);
+      const cleanedDescription = normalizePropertyDescription(property.description);
+      const baseSlug = buildPropertyBaseSlug({
+        slug: property.slug,
+        title: cleanedTitle,
+        location: property.location,
+      });
+
+      // Ensure unique slug on create
+      let uniqueSlug = baseSlug;
+      try {
+        const existing = await this.getAll();
+        const taken = new Set(existing.map((p) => p.slug).filter(Boolean));
+        if (taken.has(uniqueSlug)) {
+          let n = 2;
+          while (taken.has(`${baseSlug}-${n}`)) n++;
+          uniqueSlug = `${baseSlug}-${n}`;
+        }
+      } catch {
+        // Fallback to baseSlug if uniqueness check fails
+      }
+
       const propertyData = {
         ...property,
+        title: cleanedTitle,
+        description: cleanedDescription,
+        slug: uniqueSlug,
         images: imagesArray, // Store images array
         image: imagesArray[0] || "", // Store first image as main image for backward compatibility
         createdAt: Timestamp.now(),
         updatedAt: Timestamp.now(),
       };
+      allPropertiesCache = null;
 
       if (import.meta.env.DEV) {
         console.log('Creating property with data:', propertyData);
@@ -469,6 +537,13 @@ export const propertiesService = {
         updatedAt: Timestamp.now(),
       };
 
+      if (typeof updateData.title === 'string') {
+        updateData.title = normalizePropertyTitle(updateData.title);
+      }
+      if (typeof updateData.description === 'string') {
+        updateData.description = normalizePropertyDescription(updateData.description);
+      }
+
       // Remove fields that shouldn't be updated
       delete updateData.id;
       delete updateData.createdAt; // Don't update createdAt
@@ -494,6 +569,7 @@ export const propertiesService = {
       }
 
       await updateDoc(docRef, updateData);
+      allPropertiesCache = null;
 
       // Silent success (only log errors)
 
@@ -531,6 +607,7 @@ export const propertiesService = {
     try {
       const docRef = doc(db, COLLECTION_NAME, id);
       await deleteDoc(docRef);
+      allPropertiesCache = null;
     } catch (error) {
       console.error('Error deleting property:', error);
       throw error;

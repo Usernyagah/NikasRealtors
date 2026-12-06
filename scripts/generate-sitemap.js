@@ -3,6 +3,12 @@ import path from 'path';
 import { createSign } from 'node:crypto';
 import { fileURLToPath } from 'url';
 import { FIREBASE_CONFIG } from '../src/config/firebase-config.js';
+import {
+  assignUniquePropertySlugs,
+  buildPropertyBaseSlug,
+  normalizePropertyDescription,
+  normalizePropertyTitle,
+} from '../src/utils/propertySlug.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -176,7 +182,8 @@ const propertyPath = (property) => {
     : status === 'for-sale' || status === 'for sale'
       ? 'sales'
       : null;
-  return section && property.id ? `/${section}/${encodeURIComponent(property.id)}` : null;
+  const segment = property?.slug || (property?.title ? buildPropertyBaseSlug(property) : property?.id);
+  return section && segment ? `/${section}/${encodeURIComponent(segment)}` : null;
 };
 
 const makeMetaDescription = (description, name, location) => {
@@ -289,12 +296,12 @@ export async function generateSitemap() {
       'developer', 'updatedAt', 'publishedAt', 'createdAt',
     ]),
     fetchCollection('properties', ['for-sale', 'For Sale'], [
-      'title', 'status', 'location', 'description', 'price', 'priceType', 'priceDaily',
+      'title', 'slug', 'status', 'location', 'description', 'price', 'priceType', 'priceDaily',
       'priceMonthly', 'priceFrom', 'images', 'image', 'gallery', 'updatedAt',
       'createdAt', 'bedrooms', 'bathrooms',
     ]),
     fetchCollection('properties', ['for-rent', 'For Rent'], [
-      'title', 'status', 'location', 'description', 'price', 'priceType', 'priceDaily',
+      'title', 'slug', 'status', 'location', 'description', 'price', 'priceType', 'priceDaily',
       'priceMonthly', 'priceFrom', 'images', 'image', 'gallery', 'updatedAt',
       'createdAt', 'bedrooms', 'bathrooms',
     ]),
@@ -308,7 +315,13 @@ export async function generateSitemap() {
       'publishedAt', 'createdAt', 'updatedAt',
     ]),
   ]);
-  const allProperties = [...salesDocuments, ...rentalDocuments];
+  const allProperties = assignUniquePropertySlugs(
+    [...salesDocuments, ...rentalDocuments].map((property) => ({
+      ...property,
+      title: normalizePropertyTitle(property.title),
+      description: normalizePropertyDescription(property.description),
+    }))
+  );
   const projects = allProjects.filter((project) =>
     project.slug &&
     project.name &&

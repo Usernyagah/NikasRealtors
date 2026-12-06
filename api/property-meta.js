@@ -3,6 +3,7 @@ import {
   SITE_URL,
   asAbsoluteImage,
   escapeHtml,
+  fetchAllPropertiesNormalized,
   fetchRestCollectionByStatuses,
   fetchRestDocById,
   formatPrice,
@@ -12,10 +13,15 @@ import {
   propertyPath,
   renderListingItems,
 } from "./_firestore.js";
+import {
+  buildPropertyBaseSlug,
+  normalizePropertyDescription,
+  normalizePropertyTitle,
+} from "../src/utils/propertySlug.js";
 
 const PROPERTY_FIELDS = [
-  "title", "status", "location", "description", "price", "priceDaily",
-  "priceMonthly", "priceFrom", "images", "image", "gallery", "createdAt",
+  "title", "slug", "status", "location", "description", "price", "priceDaily",
+  "priceMonthly", "priceFrom", "images", "image", "gallery", "bedrooms", "bathrooms", "createdAt",
 ];
 
 const newestFirst = (a, b) =>
@@ -30,15 +36,16 @@ const toPropertyItem = (property) => ({
   description: makeMetaDescription(property.description, property.title, property.location || "Kenya"),
 });
 
-const getPropertyDetailMetadata = (property, id, relatedProperties = []) => {
+const getPropertyDetailMetadata = (property, relatedProperties = []) => {
   const location = property.location || "Kenya";
-  const name = property.title || "Property";
+  const name = normalizePropertyTitle(property.title || "Property");
+  const fullDesc = normalizePropertyDescription(property.description || "");
   const title = `${name} in ${location} | Nikas Realty`;
   const bedrooms = property.bedrooms ? `${property.bedrooms} bedroom${property.bedrooms > 1 ? "s" : ""}` : "";
   const rawPrice = property.priceMonthly || property.priceDaily || property.price;
   const priceText = rawPrice ? `KES ${Number(rawPrice).toLocaleString("en-KE")}` : "";
   const details = [bedrooms, priceText].filter(Boolean).join(", ");
-  const cleanedDesc = String(property.description || "").replace(/\s+/g, " ").trim();
+  const cleanedDesc = String(fullDesc).replace(/\s+/g, " ").trim();
   const description = (cleanedDesc
     ? `${name} in ${location}${details ? ` (${details})` : ""}. ${cleanedDesc.slice(0, 100)} Browse with Nikas Realty.`
     : `Explore ${name} in ${location} with Nikas Realty.`)
@@ -46,11 +53,12 @@ const getPropertyDetailMetadata = (property, id, relatedProperties = []) => {
 
   const isRental = property.status === "for-rent" || property.status === "For Rent";
   const routePrefix = isRental ? "rentals" : "sales";
-  const canonicalUrl = `${SITE_URL}/${routePrefix}/${encodeURIComponent(id)}`;
+  const canonicalPath = propertyPath(property) || `/${routePrefix}/${encodeURIComponent(property.slug || property.id)}`;
+  const canonicalUrl = `${SITE_URL}${canonicalPath}`;
   const image = asAbsoluteImage(property.images?.[0] || property.image || property.gallery?.[0]);
 
   const relatedLinks = relatedProperties
-    .filter((p) => p.id && p.id !== id && p.title && propertyPath(p))
+    .filter((p) => p.id && p.id !== property.id && p.title && propertyPath(p))
     .slice(0, 8)
     .map((p) => `<li><a href="${escapeHtml(propertyPath(p))}">${escapeHtml(p.title)} in ${escapeHtml(p.location || "Kenya")}</a></li>`)
     .join("");
@@ -60,7 +68,7 @@ const getPropertyDetailMetadata = (property, id, relatedProperties = []) => {
     description,
     canonicalUrl,
     image,
-    bodyHtml: `<main><nav aria-label="Breadcrumb"><a href="/">Home</a> · <a href="/${routePrefix}">${isRental ? "Rentals" : "Sales"}</a></nav><h1>${escapeHtml(name)}</h1><p>${escapeHtml(location)}</p><p>${escapeHtml(formatPrice(property) || "Price on request")}</p><p>${escapeHtml(property.description || description)}</p>${relatedLinks ? `<section aria-label="More Properties"><h2>More Properties in Kenya</h2><ul>${relatedLinks}</ul></section>` : ""}<p><a href="/${routePrefix}">Browse more properties</a></p></main>`,
+    bodyHtml: `<main><nav aria-label="Breadcrumb"><a href="/">Home</a> · <a href="/${routePrefix}">${isRental ? "Rentals" : "Sales"}</a></nav><h1>${escapeHtml(name)}</h1><p>${escapeHtml(location)}</p><p>${escapeHtml(formatPrice(property) || "Price on request")}</p><p>${escapeHtml(fullDesc || description)}</p>${relatedLinks ? `<section aria-label="More Properties"><h2>More Properties in Kenya</h2><ul>${relatedLinks}</ul></section>` : ""}<p><a href="/${routePrefix}">Browse more properties</a></p></main>`,
     schema: {
       "@context": "https://schema.org",
       "@type": "RealEstateListing",
@@ -105,15 +113,14 @@ export default async function handler(request) {
     }
     const html = await shellResponse.text();
 
-    // HOMEPAGE (/) — always include latest posted properties & projects
+    // HOMEPAGE (/) — always include latest posted properties & projects with readable slugs
     if (mode === "home") {
       try {
-        const [projects, salesDocs, rentalDocs] = await Promise.all([
+        const [projects, allProperties] = await Promise.all([
           fetchRestCollectionByStatuses("projects", ["published"], [
             "name", "slug", "location", "neighborhood", "shortDescription", "startingPrice", "seo", "publishedAt", "createdAt",
           ]),
-          fetchRestCollectionByStatuses("properties", ["for-sale", "For Sale"], PROPERTY_FIELDS),
-          fetchRestCollectionByStatuses("properties", ["for-rent", "For Rent"], PROPERTY_FIELDS),
+          fetchAllPropertiesNormalized(PROPERTY_FIELDS),
         ]);
 
         const projectItems = projects
@@ -127,8 +134,8 @@ export default async function handler(request) {
             description: makeMetaDescription(p.shortDescription, p.name, p.location || "Kenya"),
           }));
 
-        const saleItems = salesDocs.filter((p) => p.title && propertyPath(p)).sort(newestFirst).map(toPropertyItem);
-        const rentalItems = rentalDocs.filter((p) => p.title && propertyPath(p)).sort(newestFirst).map(toPropertyItem);
+        const saleItems = allProperties.filter((p) => p.title && propertyPath(p)?.startsWith("/sales/")).sort(newestFirst).map(toPropertyItem);
+        const rentalItems = allProperties.filter((p) => p.title && propertyPath(p)?.startsWith("/rentals/")).sort(newestFirst).map(toPropertyItem);
         const featured = [...projectItems.slice(0, 6), ...saleItems.slice(0, 24), ...rentalItems.slice(0, 12)];
 
         return htmlResponse(injectMetadata(html, {
@@ -155,10 +162,9 @@ export default async function handler(request) {
       }
     }
 
-    // LISTINGS (/sales or /rentals) — always serve live sorted listings including newly posted ones
+    // LISTINGS (/sales or /rentals)
     if (mode === "list") {
       const isRentals = route === "rentals";
-      const statuses = isRentals ? ["for-rent", "For Rent"] : ["for-sale", "For Sale"];
       const title = isRentals
         ? "Apartments & Houses for Rent in Nairobi, Kenya | Nikas Realty"
         : "Apartments & Homes for Sale in Nairobi, Kenya | Nikas Realty";
@@ -167,8 +173,12 @@ export default async function handler(request) {
         : "Browse apartments, houses, maisonettes and luxury homes for sale in Nairobi and across Kenya. View current Nikas Realty listings in Westlands, Kilimani, Kileleshwa, Langata, Syokimau and more.";
 
       try {
-        const docs = await fetchRestCollectionByStatuses("properties", statuses, PROPERTY_FIELDS);
-        const items = docs.filter((p) => p.title && propertyPath(p)).sort(newestFirst).map(toPropertyItem);
+        const allProperties = await fetchAllPropertiesNormalized(PROPERTY_FIELDS);
+        const prefix = isRentals ? "/rentals/" : "/sales/";
+        const items = allProperties
+          .filter((p) => p.title && propertyPath(p)?.startsWith(prefix))
+          .sort(newestFirst)
+          .map(toPropertyItem);
 
         return htmlResponse(injectMetadata(html, {
           title,
@@ -197,8 +207,8 @@ export default async function handler(request) {
       }
     }
 
-    // DETAIL (/sales/:id or /rentals/:id)
-    if (!id || id.length > 100 || !/^[a-zA-Z0-9_-]+$/.test(id)) {
+    // DETAIL (/sales/:slugOrId or /rentals/:slugOrId)
+    if (!id || id.length > 200 || !/^[a-zA-Z0-9_-]+$/.test(id)) {
       return htmlResponse(injectMetadata(html, {
         title: "Property Not Found | Nikas Realty",
         description: "This property listing is no longer available.",
@@ -209,7 +219,28 @@ export default async function handler(request) {
       }), 404, true);
     }
 
-    const property = await fetchRestDocById("properties", id);
+    const allProperties = await fetchAllPropertiesNormalized(PROPERTY_FIELDS);
+    let property = allProperties.find((p) => p.slug === id) || null;
+    let matchedById = false;
+
+    if (!property) {
+      property = allProperties.find((p) => p.id === id) || null;
+      if (property) matchedById = true;
+    }
+
+    if (!property) {
+      const direct = await fetchRestDocById("properties", id);
+      if (direct && direct.title) {
+        property = {
+          ...direct,
+          title: normalizePropertyTitle(direct.title),
+          description: normalizePropertyDescription(direct.description),
+          slug: direct.slug || buildPropertyBaseSlug(direct),
+        };
+        matchedById = true;
+      }
+    }
+
     if (!property || !property.title) {
       return htmlResponse(injectMetadata(html, {
         title: "Property Not Found | Nikas Realty",
@@ -221,20 +252,25 @@ export default async function handler(request) {
       }), 404, true);
     }
 
-    const isRental = property.status === "for-rent" || property.status === "For Rent";
-    let related = [];
-    try {
-      const siblingDocs = await fetchRestCollectionByStatuses(
-        "properties",
-        isRental ? ["for-rent", "For Rent"] : ["for-sale", "For Sale"],
-        ["title", "status", "location", "createdAt"]
-      );
-      related = siblingDocs.sort(newestFirst);
-    } catch {
-      // Related cross-links are best-effort; main property still renders cleanly
+    // 301 redirect legacy random-ID URLs (or wrong route prefix) directly to canonical readable slug URL
+    const canonicalPath = propertyPath(property);
+    if (canonicalPath && (matchedById || canonicalPath !== `/${route}/${encodeURIComponent(id)}`)) {
+      return new Response(null, {
+        status: 301,
+        headers: {
+          Location: `${SITE_URL}${canonicalPath}`,
+          "Cache-Control": "public, s-maxage=300, stale-while-revalidate=600",
+        },
+      });
     }
 
-    const metadata = getPropertyDetailMetadata(property, id, related);
+    const isRental = property.status === "for-rent" || property.status === "For Rent";
+    const prefix = isRental ? "/rentals/" : "/sales/";
+    const related = allProperties
+      .filter((p) => propertyPath(p)?.startsWith(prefix))
+      .sort(newestFirst);
+
+    const metadata = getPropertyDetailMetadata(property, related);
     return htmlResponse(injectMetadata(html, metadata), 200, false);
   } catch (error) {
     console.error("Failed to render property metadata:", error);

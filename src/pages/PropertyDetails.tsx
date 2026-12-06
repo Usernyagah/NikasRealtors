@@ -17,6 +17,7 @@ import { formatPostedDate } from "@/utils/dateUtils";
 import { getPropertyAmenities } from "@/utils/propertyUtils";
 import { hasAvailableUnitsData } from "@/utils/propertyFormUtils";
 import { getPropertyDetailPath } from "@/utils/propertyRoutes";
+import { formatListingLead, formatListingTitle } from "@/utils/propertySlug";
 import SEO from "@/components/SEO";
 import { SITE_URL, absoluteUrl } from "@/config/seo";
 import { parsePrice } from "@/data/properties";
@@ -197,7 +198,7 @@ const PropertyDetailsPage = () => {
     : absoluteUrl(displayImages[0] || "/logo.png");
 
   // Enhanced SEO title with location, type, and Nairobi/Kenya
-  const seoTitle = `${property.title} in ${property.location} | Nikas Realty`;
+  const seoTitle = formatListingTitle(property.title, property.location);
 
   // Enhanced meta description with key details (150-160 characters)
   const seoDescription = (() => {
@@ -205,7 +206,7 @@ const PropertyDetailsPage = () => {
     const price = priceNum ? `KES ${priceNum.toLocaleString()}` : '';
     const details = [bedrooms, price].filter(Boolean).join(', ');
     const baseDesc = (property.description || "").replace(/\s+/g, " ").trim().slice(0, 100);
-    return `${property.title} in ${property.location}${details ? ` (${details})` : ''}. ${baseDesc} Browse with Nikas Realty.`.slice(0, 160);
+    return `${formatListingLead(property.title, property.location)}${details ? ` (${details})` : ''}. ${baseDesc} Browse with Nikas Realty.`.slice(0, 160);
   })();
 
   const listingDescription = seoDescription;

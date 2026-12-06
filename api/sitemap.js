@@ -6,6 +6,7 @@ import {
   propertyPath,
   toDate,
 } from "./_firestore.js";
+import { mediaVideoId } from "../src/utils/youtubeId.js";
 
 export const config = { runtime: "edge" };
 
@@ -24,7 +25,7 @@ export default async function handler(request) {
         "title", "status", "publishedAt", "createdAt", "updatedAt",
       ]),
       fetchRestCollectionByStatuses("media", ["published", "Published"], [
-        "title", "status", "youtubeVideoId", "publishedAt", "createdAt", "updatedAt",
+        "title", "status", "youtubeVideoId", "youtubeUrl", "publishedAt", "createdAt", "updatedAt",
       ]),
     ]);
 
@@ -45,7 +46,7 @@ export default async function handler(request) {
       .sort(newestFirst);
 
     const media = allMedia
-      .filter((m) => String(m.status || "").toLowerCase() === "published" && m.title && m.id && m.youtubeVideoId)
+      .filter((m) => String(m.status || "").toLowerCase() === "published" && m.title && m.id && mediaVideoId(m))
       .sort(newestFirst);
 
     const staticEntries = [

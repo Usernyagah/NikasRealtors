@@ -22,6 +22,7 @@ import {
   Sparkles,
 } from "lucide-react";
 import { toast } from "sonner";
+import { appendLocation, formatListingLead } from "@/utils/propertySlug";
 import { useAuth } from "@/context/AuthContext";
 import { projectsService, type ApartmentConfiguration, type Project, type ProjectFAQ } from "@/services/firestore/projects";
 import { requestsService } from "@/services/firestore/requests";
@@ -111,13 +112,14 @@ const PublicProjectPage = () => {
   }, [slug, user]);
 
   const faqs = useMemo(() => project ? makeFaqs(project) : [], [project]);
+  const projectPlace = project ? (project.neighborhood || project.location) : "";
   const seoTitle = project?.seo?.seoTitle?.trim() ||
     (project
-      ? `${project.name} ${project.neighborhood || project.location}: ${project.configurations?.map(getUnitTitle).join(", ") || "Apartments"} (From KES ${Number(project.startingPrice).toLocaleString("en-KE")})`
+      ? `${appendLocation(project.name, projectPlace)}: ${project.configurations?.map(getUnitTitle).join(", ") || "Apartments"} (From KES ${Number(project.startingPrice).toLocaleString("en-KE")})`
       : "Project Not Found | Nikas Realty");
   const metaDescription = project?.seo?.metaDescription?.trim() ||
     (project
-      ? `${project.shortDescription} Explore pricing, floor plans, amenities and payment options for ${project.name} in ${project.neighborhood || project.location}.`.slice(0, 160)
+      ? `${project.shortDescription || `Explore ${formatListingLead(project.name, projectPlace)}.`} Explore pricing, floor plans, amenities and payment options for ${formatListingLead(project.name, projectPlace)}.`.replace(/\s+/g, " ").trim().slice(0, 160)
       : "The requested real estate development is not available.");
   const canonicalUrl = `https://nikasrealtors.com/projects/${project?.slug || slug || ""}`;
   const imageUrls = project

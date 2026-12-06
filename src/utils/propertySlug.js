@@ -125,6 +125,34 @@ export const slugifyText = (text) =>
     .replace(/-+/g, "-")
     .replace(/^-+|-+$/g, "");
 
+const containsPlace = (title, place) => {
+  const loc = String(place || "").trim();
+  if (loc.length < 3) return false;
+  const escaped = loc.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return new RegExp(`(?:^|[^a-z0-9])${escaped}(?:[^a-z0-9]|$)`, "i").test(String(title || ""));
+};
+
+export const locationAlreadyInTitle = (title, location) => {
+  const loc = String(location || "").trim();
+  if (!loc) return false;
+  const primary = loc.split(",")[0].trim();
+  return containsPlace(title, loc) || containsPlace(title, primary);
+};
+
+export const appendLocation = (name, location, separator = " ") => {
+  const cleanName = String(name || "").replace(/\s+/g, " ").trim();
+  const loc = String(location || "").trim();
+  if (!cleanName) return loc;
+  if (!loc || locationAlreadyInTitle(cleanName, loc)) return cleanName;
+  return `${cleanName}${separator}${loc}`;
+};
+
+export const formatListingLead = (name, location) =>
+  appendLocation(name || "Property", location, " in ") || "Property";
+
+export const formatListingTitle = (name, location) =>
+  `${formatListingLead(name, location)} | Nikas Realty`;
+
 export const buildPropertyBaseSlug = (property) => {
   if (property?.slug) {
     const clean = slugifyText(property.slug);
@@ -132,8 +160,7 @@ export const buildPropertyBaseSlug = (property) => {
   }
   const title = normalizePropertyTitle(property?.title || "property");
   const location = String(property?.location || "").trim();
-  const includeLocation =
-    location && !title.toLowerCase().includes(location.toLowerCase());
+  const includeLocation = location && !locationAlreadyInTitle(title, location);
   const raw = includeLocation ? `${title} ${location}` : title;
   let slug = slugifyText(raw) || "property";
   if (slug.length > 80) {

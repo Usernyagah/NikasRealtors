@@ -27,6 +27,7 @@ import {
   ExternalLink,
 } from "lucide-react";
 import { projectsService, generateSensibleSEO, type Project, type ApartmentConfiguration } from "@/services/firestore/projects";
+import { appendLocation } from "@/utils/propertySlug";
 import { requestsService } from "@/services/firestore/requests";
 import { toast } from "sonner";
 import { useAuth } from "@/context/AuthContext";
@@ -195,7 +196,7 @@ export const ProjectDetailsPage = () => {
   const seoLocation = project.neighborhood
     ? `${project.neighborhood}, ${project.location}`
     : project.location;
-  const seoTitle = `${project.name} in ${seoLocation} | Nikas Realty`;
+  const seoTitle = `${appendLocation(project.name, seoLocation, " in ")} | Nikas Realty`;
   const metaDescription = project.seo?.metaDescription?.trim() || fallbackSEO.description;
   const canonicalUrl = fallbackSEO.canonical;
   const sharingImage = project.seo?.socialSharingImage || project.featuredImage || "/logo.png";

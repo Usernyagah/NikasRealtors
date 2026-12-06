@@ -9,7 +9,7 @@
         {
           "type": "header",
           "key": "user-agent",
-          "value": ".*(Googlebot|bingbot|WhatsApp|facebookexternalhit|Twitterbot|LinkedInBot|Slackbot).*"
+          "value": ".*(Googlebot|Google-InspectionTool|Storebot-Google|bingbot|BingPreview|WhatsApp|facebookexternalhit|Twitterbot|LinkedInBot|Slackbot).*"
         }
       ],
       "destination": "/api/property-meta?mode=home"
@@ -20,7 +20,7 @@
         {
           "type": "header",
           "key": "user-agent",
-          "value": ".*(Googlebot|bingbot|WhatsApp|facebookexternalhit|Twitterbot|LinkedInBot|Slackbot).*"
+          "value": ".*(Googlebot|Google-InspectionTool|Storebot-Google|bingbot|BingPreview|WhatsApp|facebookexternalhit|Twitterbot|LinkedInBot|Slackbot).*"
         }
       ],
       "destination": "/api/project-meta"
@@ -31,7 +31,7 @@
         {
           "type": "header",
           "key": "user-agent",
-          "value": ".*(Googlebot|bingbot|WhatsApp|facebookexternalhit|Twitterbot|LinkedInBot|Slackbot).*"
+          "value": ".*(Googlebot|Google-InspectionTool|Storebot-Google|bingbot|BingPreview|WhatsApp|facebookexternalhit|Twitterbot|LinkedInBot|Slackbot).*"
         }
       ],
       "destination": "/api/project-meta?slug=:slug"
@@ -42,7 +42,7 @@
         {
           "type": "header",
           "key": "user-agent",
-          "value": ".*(Googlebot|bingbot|WhatsApp|facebookexternalhit|Twitterbot|LinkedInBot|Slackbot).*"
+          "value": ".*(Googlebot|Google-InspectionTool|Storebot-Google|bingbot|BingPreview|WhatsApp|facebookexternalhit|Twitterbot|LinkedInBot|Slackbot).*"
         }
       ],
       "destination": "/api/property-meta?mode=list&route=sales"
@@ -53,22 +53,44 @@
         {
           "type": "header",
           "key": "user-agent",
-          "value": ".*(Googlebot|bingbot|WhatsApp|facebookexternalhit|Twitterbot|LinkedInBot|Slackbot).*"
+          "value": ".*(Googlebot|Google-InspectionTool|Storebot-Google|bingbot|BingPreview|WhatsApp|facebookexternalhit|Twitterbot|LinkedInBot|Slackbot).*"
         }
       ],
       "destination": "/api/property-meta?mode=list&route=rentals"
     },
     {
       "source": "/projects/:slug",
-      "destination": "/projects/:slug/index.html"
+      "destination": "/api/spa?path=projects/:slug"
     },
     {
       "source": "/blog/:id",
-      "destination": "/blog/:id/index.html"
+      "has": [
+        {
+          "type": "header",
+          "key": "user-agent",
+          "value": ".*(Googlebot|Google-InspectionTool|Storebot-Google|bingbot|BingPreview|WhatsApp|facebookexternalhit|Twitterbot|LinkedInBot|Slackbot).*"
+        }
+      ],
+      "destination": "/api/content-meta?type=blog&id=:id"
     },
     {
       "source": "/media/:id",
-      "destination": "/media/:id/index.html"
+      "has": [
+        {
+          "type": "header",
+          "key": "user-agent",
+          "value": ".*(Googlebot|Google-InspectionTool|Storebot-Google|bingbot|BingPreview|WhatsApp|facebookexternalhit|Twitterbot|LinkedInBot|Slackbot).*"
+        }
+      ],
+      "destination": "/api/content-meta?type=media&id=:id"
+    },
+    {
+      "source": "/blog/:id",
+      "destination": "/api/spa?path=blog/:id"
+    },
+    {
+      "source": "/media/:id",
+      "destination": "/api/spa?path=media/:id"
     },
     {
       "source": "/sales/:id",
@@ -76,7 +98,7 @@
         {
           "type": "header",
           "key": "user-agent",
-          "value": ".*(Googlebot|bingbot|WhatsApp|facebookexternalhit|Twitterbot|LinkedInBot|Slackbot).*"
+          "value": ".*(Googlebot|Google-InspectionTool|Storebot-Google|bingbot|BingPreview|WhatsApp|facebookexternalhit|Twitterbot|LinkedInBot|Slackbot).*"
         }
       ],
       "destination": "/api/property-meta?mode=detail&route=sales&id=:id"
@@ -87,18 +109,18 @@
         {
           "type": "header",
           "key": "user-agent",
-          "value": ".*(Googlebot|bingbot|WhatsApp|facebookexternalhit|Twitterbot|LinkedInBot|Slackbot).*"
+          "value": ".*(Googlebot|Google-InspectionTool|Storebot-Google|bingbot|BingPreview|WhatsApp|facebookexternalhit|Twitterbot|LinkedInBot|Slackbot).*"
         }
       ],
       "destination": "/api/property-meta?mode=detail&route=rentals&id=:id"
     },
     {
       "source": "/sales/:id",
-      "destination": "/sales/:id/index.html"
+      "destination": "/api/spa?path=sales/:id"
     },
     {
       "source": "/rentals/:id",
-      "destination": "/rentals/:id/index.html"
+      "destination": "/api/spa?path=rentals/:id"
     },
     {
       "source": "/sales",
@@ -141,8 +163,14 @@
       "destination": "/robots.txt"
     },
     {
-      "source": "/(.*)",
-      "destination": "/index.html"
+      "source": "/:path*",
+      "missing": [
+        {
+          "type": "header",
+          "key": "x-nikas-prerender"
+        }
+      ],
+      "destination": "/api/spa?path=:path*"
     }
   ],
   "redirects": [
@@ -213,6 +241,17 @@
         {
           "type": "host",
           "value": "nikasrealtor.com"
+        }
+      ],
+      "destination": "https://nikasrealtors.com/:path*",
+      "statusCode": 301
+    },
+    {
+      "source": "/:path*",
+      "has": [
+        {
+          "type": "host",
+          "value": "www.nikasrealtor.com"
         }
       ],
       "destination": "https://nikasrealtors.com/:path*",

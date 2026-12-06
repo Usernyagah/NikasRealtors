@@ -13,6 +13,7 @@ import {
 } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
 import { withTimeout, fetchRestDocById, fetchRestCollection } from './restFallback';
+import { formatListingLead, locationAlreadyInTitle } from '@/utils/propertySlug';
 
 const COLLECTION_NAME = 'projects';
 
@@ -110,12 +111,14 @@ export const generateSensibleSEO = (project: Partial<Project>): { title: string;
     ? ` from KES ${Number(project.startingPrice).toLocaleString()}`
     : '';
   
-  const title = `${name} | Luxury Real Estate Project in ${location} | Nikas Realty`;
-  
+  const title = locationAlreadyInTitle(name, location)
+    ? `${name} | Luxury Real Estate Project | Nikas Realty`
+    : `${name} | Luxury Real Estate Project in ${location} | Nikas Realty`;
+
   const shortDesc = project.shortDescription?.trim();
-  const description = shortDesc 
+  const description = shortDesc
     ? (shortDesc.length > 155 ? `${shortDesc.slice(0, 152)}...` : shortDesc)
-    : `Explore ${name} by ${project.developer || 'Nikas Realty'} in ${location}. Premium apartment units available${startingPrice}. View pricing, floor plans, and amenities.`;
+    : `Explore ${formatListingLead(name, location)} by ${project.developer || 'Nikas Realty'}. Premium apartment units available${startingPrice}. View pricing, floor plans, and amenities.`;
 
   const canonical = project.slug
     ? `https://nikasrealtors.com/projects/${project.slug}`

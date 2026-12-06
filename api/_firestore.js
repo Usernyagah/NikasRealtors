@@ -2,12 +2,13 @@ import { FIREBASE_CONFIG } from "../src/config/firebase-config.js";
 import {
   assignUniquePropertySlugs,
   buildPropertyBaseSlug,
+  formatListingLead,
   normalizePropertyDescription,
   normalizePropertyTitle,
 } from "../src/utils/propertySlug.js";
 
 export const SITE_URL = "https://nikasrealtors.com";
-export const BOT_USER_AGENT = /(Googlebot|bingbot|WhatsApp|facebookexternalhit|Twitterbot|LinkedInBot|Slackbot)/i;
+export const BOT_USER_AGENT = /(Googlebot|Google-InspectionTool|Storebot-Google|bingbot|BingPreview|WhatsApp|facebookexternalhit|Twitterbot|LinkedInBot|Slackbot)/i;
 
 export const escapeHtml = (value) => String(value ?? "")
   .replaceAll("&", "&amp;")
@@ -123,7 +124,7 @@ export const asAbsoluteImage = (image) => {
 
 export const makeMetaDescription = (description, name, location) => {
   const cleaned = String(description || "").replace(/\s+/g, " ").trim();
-  const value = cleaned || `Explore ${name} in ${location} with Nikas Realty.`;
+  const value = cleaned || `Explore ${formatListingLead(name, location)} with Nikas Realty.`;
   return value.length > 160 ? `${value.slice(0, 157).trimEnd()}...` : value;
 };
 
@@ -218,9 +219,11 @@ export const injectMetadata = (html, metadata) => {
   }
 
   if (bodyHtml) {
+    // The app shell has an empty #root, with the module script before <noscript>.
+    // Only replace that empty node so nested markup in a prerendered page is left intact.
     output = output.replace(
-      /<div id="root">[\s\S]*?<\/div>\s*(?=<noscript>)/i,
-      `<div id="root">${bodyHtml}</div>\n    `
+      /<div id="root">\s*<\/div>/i,
+      () => `<div id="root">${bodyHtml}</div>`
     );
   }
 
@@ -231,7 +234,9 @@ export const htmlResponse = (html, status = 200, noindex = status === 404) => ne
   status,
   headers: {
     "Content-Type": "text/html; charset=utf-8",
-    "Cache-Control": "public, s-maxage=300, stale-while-revalidate=600",
+    "Cache-Control": status >= 400
+      ? "public, max-age=0, s-maxage=60"
+      : "public, s-maxage=300, stale-while-revalidate=600",
     "X-Robots-Tag": noindex ? "noindex, nofollow" : "index, follow",
   },
 });

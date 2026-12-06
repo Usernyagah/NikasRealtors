@@ -6,9 +6,13 @@ import { FIREBASE_CONFIG } from '../src/config/firebase-config.js';
 import {
   assignUniquePropertySlugs,
   buildPropertyBaseSlug,
+  appendLocation,
+  formatListingLead,
+  formatListingTitle,
   normalizePropertyDescription,
   normalizePropertyTitle,
 } from '../src/utils/propertySlug.js';
+import { mediaVideoId } from '../src/utils/youtubeId.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -188,7 +192,7 @@ const propertyPath = (property) => {
 
 const makeMetaDescription = (description, name, location) => {
   const cleaned = String(description || '').replace(/\s+/g, ' ').trim();
-  const value = cleaned || `Explore ${name} in ${location} with Nikas Realty.`;
+  const value = cleaned || `Explore ${formatListingLead(name, location)} with Nikas Realty.`;
   return value.length > 160 ? `${value.slice(0, 157).trimEnd()}...` : value;
 };
 
@@ -310,7 +314,7 @@ export async function generateSitemap() {
       'publishedAt', 'createdAt', 'updatedAt',
     ]),
     fetchCollection('media', ['published', 'Published'], [
-      'title', 'description', 'youtubeVideoId', 'propertyId', 'propertyTitle',
+      'title', 'description', 'youtubeVideoId', 'youtubeUrl', 'propertyId', 'propertyTitle',
       'propertyLocation', 'propertyBedrooms', 'propertyType', 'category', 'status',
       'publishedAt', 'createdAt', 'updatedAt',
     ]),
@@ -339,8 +343,8 @@ export async function generateSitemap() {
     blog.status?.toLowerCase() === 'published' && blog.title && blog.id
   ).sort(newestFirst);
   const media = allMedia.filter((item) =>
-    item.status?.toLowerCase() === 'published' && item.title && item.id && item.youtubeVideoId
-  ).sort(newestFirst);
+    item.status?.toLowerCase() === 'published' && item.title && item.id && mediaVideoId(item)
+  ).map((item) => ({ ...item, youtubeVideoId: mediaVideoId(item) })).sort(newestFirst);
 
   const staticEntries = [
     { loc: `${SITE_URL}/`, freq: 'daily', priority: '1.0' },
@@ -638,7 +642,7 @@ export async function generateSitemap() {
       const startingPrice = project.startingPrice ? Number(project.startingPrice) : undefined;
       const formattedPrice = startingPrice ? startingPrice.toLocaleString('en-KE') : '';
       const title = project.seo?.seoTitle?.trim() ||
-        `${name} ${project.neighborhood || project.location}: ${unitNames.join(', ') || 'Apartments'}${formattedPrice ? ` (From KES ${formattedPrice})` : ''}`;
+        `${appendLocation(name, project.neighborhood || project.location)}: ${unitNames.join(', ') || 'Apartments'}${formattedPrice ? ` (From KES ${formattedPrice})` : ''}`;
       const description = makeMetaDescription(project.seo?.metaDescription || project.shortDescription || project.fullDescription, name, location);
       const image = asAbsoluteImage(project.seo?.socialSharingImage || project.featuredImage || project.gallery?.[0]);
       const price = startingPrice ? `From KES ${formattedPrice}` : 'Price on request';
@@ -774,7 +778,7 @@ export async function generateSitemap() {
       const location = property.location || 'Kenya';
       const description = makeMetaDescription(property.description, name, location);
       const image = asAbsoluteImage(property.images?.[0] || property.image || property.gallery?.[0]);
-      const title = `${name} in ${location} | Nikas Realty`;
+      const title = formatListingTitle(name, location);
       const price = formatPrice(property) || 'Price on request';
       const parentPath = route.startsWith('/rentals/') ? '/rentals' : '/sales';
       const parentLabel = route.startsWith('/rentals/') ? 'Rentals' : 'Sales';
@@ -783,7 +787,7 @@ export async function generateSitemap() {
         const nextProp = allPropertySections[(idx + offset) % allPropertySections.length];
         const nextRoute = propertyPath(nextProp);
         if (nextRoute && nextRoute !== route) {
-          relatedLinks.push(`<li><a href="${escapeHtml(nextRoute)}">${escapeHtml(nextProp.title)} in ${escapeHtml(nextProp.location || 'Kenya')}</a></li>`);
+          relatedLinks.push(`<li><a href="${escapeHtml(nextRoute)}">${escapeHtml(formatListingLead(nextProp.title, nextProp.location || 'Kenya'))}</a></li>`);
         }
       }
       writePrerenderedPage(route, {

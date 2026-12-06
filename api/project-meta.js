@@ -1,4 +1,5 @@
 import { FIREBASE_CONFIG } from "../src/config/firebase-config.js";
+import { appendLocation, formatListingLead } from "../src/utils/propertySlug.js";
 import {
   BOT_USER_AGENT,
   SITE_URL,
@@ -73,12 +74,14 @@ const getProjectMetadata = (project, slug) => {
       (unit.bedrooms ? `${unit.bedrooms} Bedroom ${unit.propertyType}` : unit.propertyType))
     .filter(Boolean);
   const startingPrice = Number(project.startingPrice);
-  const generatedTitle = `${project.name} ${location}: ${unitTypes.join(", ") || "Apartments"} (From KES ${Number.isFinite(startingPrice) ? startingPrice.toLocaleString("en-KE") : "Price on request"})`;
-  const generatedDescription =
-    `${project.shortDescription || `Explore ${project.name} in ${location}.`} Explore pricing, floor plans, amenities and payment options for ${project.name} in ${location}.`
-      .replace(/\s+/g, " ")
-      .trim()
-      .slice(0, 160);
+  const placeName = appendLocation(project.name, location);
+  const generatedTitle = `${placeName}: ${unitTypes.join(", ") || "Apartments"} (From KES ${Number.isFinite(startingPrice) ? startingPrice.toLocaleString("en-KE") : "Price on request"})`;
+  const lead = formatListingLead(project.name, location);
+  const generatedDescription = (
+    project.shortDescription
+      ? `${project.shortDescription} Explore pricing, floor plans, amenities and payment options for ${lead}.`
+      : `Explore ${lead}. View pricing, floor plans, amenities and payment options with Nikas Realty.`
+  ).replace(/\s+/g, " ").trim().slice(0, 160);
   const description = project.seo?.metaDescription?.trim() || generatedDescription;
   const canonicalUrl = `${SITE_URL}/projects/${encodeURIComponent(slug)}`;
   const image = asAbsoluteImage(project.seo?.socialSharingImage || project.featuredImage || project.gallery?.[0]);

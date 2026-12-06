@@ -15,6 +15,8 @@ import {
 } from "./_firestore.js";
 import {
   buildPropertyBaseSlug,
+  formatListingLead,
+  formatListingTitle,
   normalizePropertyDescription,
   normalizePropertyTitle,
 } from "../src/utils/propertySlug.js";
@@ -40,15 +42,15 @@ const getPropertyDetailMetadata = (property, relatedProperties = []) => {
   const location = property.location || "Kenya";
   const name = normalizePropertyTitle(property.title || "Property");
   const fullDesc = normalizePropertyDescription(property.description || "");
-  const title = `${name} in ${location} | Nikas Realty`;
+  const title = formatListingTitle(name, location);
   const bedrooms = property.bedrooms ? `${property.bedrooms} bedroom${property.bedrooms > 1 ? "s" : ""}` : "";
   const rawPrice = property.priceMonthly || property.priceDaily || property.price;
   const priceText = rawPrice ? `KES ${Number(rawPrice).toLocaleString("en-KE")}` : "";
   const details = [bedrooms, priceText].filter(Boolean).join(", ");
   const cleanedDesc = String(fullDesc).replace(/\s+/g, " ").trim();
   const description = (cleanedDesc
-    ? `${name} in ${location}${details ? ` (${details})` : ""}. ${cleanedDesc.slice(0, 100)} Browse with Nikas Realty.`
-    : `Explore ${name} in ${location} with Nikas Realty.`)
+    ? `${formatListingLead(name, location)}${details ? ` (${details})` : ""}. ${cleanedDesc.slice(0, 100)} Browse with Nikas Realty.`
+    : `Explore ${formatListingLead(name, location)} with Nikas Realty.`)
     .slice(0, 160);
 
   const isRental = property.status === "for-rent" || property.status === "For Rent";
@@ -60,7 +62,7 @@ const getPropertyDetailMetadata = (property, relatedProperties = []) => {
   const relatedLinks = relatedProperties
     .filter((p) => p.id && p.id !== property.id && p.title && propertyPath(p))
     .slice(0, 8)
-    .map((p) => `<li><a href="${escapeHtml(propertyPath(p))}">${escapeHtml(p.title)} in ${escapeHtml(p.location || "Kenya")}</a></li>`)
+    .map((p) => `<li><a href="${escapeHtml(propertyPath(p))}">${escapeHtml(formatListingLead(p.title, p.location || "Kenya"))}</a></li>`)
     .join("");
 
   return {

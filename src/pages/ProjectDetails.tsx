@@ -166,7 +166,7 @@ export const ProjectDetailsPage = () => {
           title={fetchError ? "Real Estate Project | Nikas Realty" : "Project Not Found | Nikas Realty"}
           description={fetchError ? "View real estate development details with Nikas Realty in Kenya." : "The requested real estate development project is not available or has been unpublished."}
           path={slug ? `/projects/${encodeURIComponent(slug)}` : "/projects"}
-          noindex={!fetchError}
+          noindex
         />
         <Navbar />
         <div className="container mx-auto px-4 py-32 text-center space-y-4">

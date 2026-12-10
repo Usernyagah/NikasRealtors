@@ -61,7 +61,7 @@ const MediaWatchPage = () => {
           title={fetchError ? "Property Video Tour | Nikas Realty" : "Video Not Found | Nikas Realty"}
           description={fetchError ? "Watch property video tours of apartments and homes in Kenya with Nikas Realty." : "This property video is no longer available. Browse more apartment and home tours from Nikas Realty."}
           path={id ? `/media/${encodeURIComponent(id)}` : "/media"}
-          noindex={!fetchError}
+          noindex
         />
         <Navbar />
         <div className="container mx-auto px-4 py-32 text-center lg:px-8">

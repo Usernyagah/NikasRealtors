@@ -226,7 +226,7 @@ const PublicProjectPage = () => {
           title={loadError ? "Project Listing | Nikas Realty" : "Project Not Found | Nikas Realty"}
           description={loadError ? "View real estate development details with Nikas Realty." : "The requested real estate development is not available."}
           path={slug ? `/projects/${encodeURIComponent(slug)}` : "/projects"}
-          noindex={!loadError}
+          noindex
         />
         <Navbar />
         <main className="container mx-auto px-4 py-20 text-center">

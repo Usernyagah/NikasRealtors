@@ -187,12 +187,20 @@ const PropertyDetailsPage = () => {
   }
 
   const canonicalPath = getPropertyDetailPath(property);
-  if (matchedById && canonicalPath !== location.pathname) {
+
+  // Redirect any non-canonical URL (ID-based, wrong prefix, /properties/) to the canonical slug-based URL.
+  // This prevents duplicate content issues where Google sees the same property at /sales/slug, /rentals/slug,
+  // /properties/slug, or /sales/document-id and chooses its own canonical.
+  if (canonicalPath !== location.pathname) {
     return <Navigate to={canonicalPath} replace />;
   }
 
   const isRental = property.status === 'for-rent' || property.status === 'For Rent';
   const priceNum = typeof property.price === "number" ? property.price : parsePrice(String(property.price || 0));
+
+  // Determine if this property should be indexed by search engines
+  // Sold/unavailable properties and those with explicit noindex setting are excluded
+  const noindex = (property.status === 'sold' || property.status === 'Sold') || property.seo?.searchEngineIndexing === 'noindex';
   const listingImage = displayImages[0]?.startsWith("http")
     ? displayImages[0]
     : absoluteUrl(displayImages[0] || "/logo.png");
@@ -335,6 +343,7 @@ const PropertyDetailsPage = () => {
         description={seoDescription}
         path={canonicalPath}
         image={listingImage}
+        noindex={noindex}
         jsonLd={listingJsonLd}
       />
       <Navbar />

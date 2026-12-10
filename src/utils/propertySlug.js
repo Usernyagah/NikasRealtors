@@ -154,9 +154,15 @@ export const formatListingTitle = (name, location) =>
   `${formatListingLead(name, location)} | Nikas Realty`;
 
 export const buildPropertyBaseSlug = (property) => {
-  if (property?.slug) {
-    const clean = slugifyText(property.slug);
-    if (clean) return clean;
+  // If the stored slug looks like a random document ID (alphanumeric, no hyphens, 20+ chars),
+  // ignore it and generate from title+location instead. This prevents ID-based URLs
+  // like /rentals/0J3wkTrAuMCBP0FmuYfD from being served as canonical URLs.
+  const storedSlug = property?.slug;
+  if (storedSlug) {
+    const clean = slugifyText(storedSlug);
+    if (clean && !isDocumentIdLike(clean)) {
+      return clean;
+    }
   }
   const title = normalizePropertyTitle(property?.title || "property");
   const location = String(property?.location || "").trim();
@@ -169,6 +175,14 @@ export const buildPropertyBaseSlug = (property) => {
     slug = lastDash > 35 ? cut.slice(0, lastDash) : cut.replace(/-+$/g, "");
   }
   return slug;
+};
+
+/**
+ * Detects Firestore document IDs used as slugs.
+ * Document IDs are typically alphanumeric, no hyphens, 20+ characters.
+ */
+const isDocumentIdLike = (slug) => {
+  return /^[a-z0-9]{20,}$/.test(slug) && !slug.includes("-");
 };
 
 const toTimestamp = (value) => {

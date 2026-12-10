@@ -14,6 +14,7 @@ import {
 } from "@/components/ui/select";
 import { Upload, X } from "lucide-react";
 import { Checkbox } from "@/components/ui/checkbox";
+import { Search } from "lucide-react";
 import { propertiesService } from "@/services/firestore/properties";
 import { firebaseStorage } from "@/services/firebaseStorage";
 import { toast } from "sonner";
@@ -56,6 +57,7 @@ const AdminAddProperty = () => {
     paymentPlanContent: "",
     paymentPlanCash: false,
     paymentPlanMortgage: false,
+    searchEngineIndexing: "index" as "index" | "noindex",
   });
 
   const [availableUnits, setAvailableUnits] = useState<AvailableUnitsSection>(createEmptyAvailableUnits());
@@ -184,6 +186,9 @@ const AdminAddProperty = () => {
         featured: formData.featured,
         offplan: formData.offplan,
         images: imageUrls,
+        seo: {
+          searchEngineIndexing: formData.searchEngineIndexing,
+        },
         ...extendedFields,
       };
 
@@ -580,6 +585,35 @@ const AdminAddProperty = () => {
                     ))}
                   </div>
                 )}
+              </div>
+              {/* SEO Settings */}
+              <div className="space-y-4">
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between">
+                    <Label htmlFor="searchEngineIndexing" className="text-xs font-medium">
+                      Search Engine Indexing
+                    </Label>
+                    <span className="text-[11px] text-muted-foreground">
+                      Control whether search engines index this property page
+                    </span>
+                  </div>
+                  <Select
+                    id="searchEngineIndexing"
+                    value={formData.searchEngineIndexing}
+                    onValueChange={(val: any) => setFormData({ ...formData, searchEngineIndexing: val })}
+                  >
+                    <SelectTrigger>
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="index">Index (publicly searchable)</SelectItem>
+                      <SelectItem value="noindex">No index (hidden from search engines)</SelectItem>
+                    </SelectContent>
+                  </Select>
+                  <p className="text-[11px] text-muted-foreground">
+                    Choosing "noindex" will add a &lt;meta name="robots" content="noindex, nofollow" /&gt; tag to this property's page.
+                  </p>
+                </div>
               </div>
 
               <div className="flex gap-4">

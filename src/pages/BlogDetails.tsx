@@ -54,7 +54,7 @@ const BlogDetailsPage = () => {
           title={fetchError ? "Real Estate Article | Nikas Realty" : "Article Not Found | Nikas Realty"}
           description={fetchError ? "Read Nikas Realty insights on apartments and homes in Kenya." : "This article is no longer available. Browse the Nikas Realty blog for Kenya real estate insights."}
           path={id ? `/blog/${encodeURIComponent(id)}` : "/blog"}
-          noindex={!fetchError}
+          noindex
         />
         <Navbar />
         <div className="container mx-auto px-4 lg:px-8 py-24 text-center">

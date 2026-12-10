@@ -64,6 +64,15 @@ export interface PaymentPlanSection {
   paymentMethods?: Array<'cash' | 'mortgage'>;
 }
 
+export interface PropertySEO {
+  seoTitle?: string;
+  metaDescription?: string;
+  canonicalUrl?: string;
+  focusKeyword?: string;
+  socialSharingImage?: string;
+  searchEngineIndexing: 'index' | 'noindex';
+}
+
 export interface Property {
   id?: string;
   slug?: string;
@@ -95,6 +104,8 @@ export interface Property {
   completionDate?: string;
   createdAt?: Date;
   updatedAt?: Date;
+  // SEO
+  seo?: PropertySEO;
 }
 
 export const propertiesService = {
@@ -477,6 +488,9 @@ export const propertiesService = {
         slug: uniqueSlug,
         images: imagesArray, // Store images array
         image: imagesArray[0] || "", // Store first image as main image for backward compatibility
+        seo: {
+          searchEngineIndexing: property.seo?.searchEngineIndexing ?? 'index',
+        },
         createdAt: Timestamp.now(),
         updatedAt: Timestamp.now(),
       };

@@ -384,6 +384,9 @@ export const projectsService = {
       const projectData = {
         ...project,
         status,
+        seo: {
+          searchEngineIndexing: project.seo?.searchEngineIndexing ?? 'index',
+        },
         createdAt: Timestamp.now(),
         updatedAt: Timestamp.now(),
         publishedAt: status === 'published' ? Timestamp.now() : null,

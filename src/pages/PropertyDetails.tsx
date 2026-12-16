@@ -192,6 +192,8 @@ const PropertyDetailsPage = () => {
   // This prevents duplicate content issues where Google sees the same property at /sales/slug, /rentals/slug,
   // /properties/slug, or /sales/document-id and chooses its own canonical.
   if (canonicalPath !== location.pathname) {
+    // Use 301 permanent redirect to ensure Google updates its index and
+    // stops seeing duplicate content at the non-canonical URLs
     return <Navigate to={canonicalPath} replace />;
   }
 

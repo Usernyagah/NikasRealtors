@@ -7,8 +7,10 @@ import {
   assignUniquePropertySlugs,
   buildPropertyBaseSlug,
   appendLocation,
+  compactListingPrice,
   formatListingLead,
   formatListingTitle,
+  isHiddenFromSearch,
   normalizePropertyDescription,
   normalizePropertyTitle,
 } from '../src/utils/propertySlug.js';
@@ -301,12 +303,12 @@ export async function generateSitemap() {
     ]),
     fetchCollection('properties', ['for-sale', 'For Sale'], [
       'title', 'slug', 'status', 'location', 'description', 'price', 'priceType', 'priceDaily',
-      'priceMonthly', 'priceFrom', 'images', 'image', 'gallery', 'updatedAt',
+      'priceMonthly', 'priceFrom', 'images', 'image', 'gallery', 'seo', 'updatedAt',
       'createdAt', 'bedrooms', 'bathrooms',
     ]),
     fetchCollection('properties', ['for-rent', 'For Rent'], [
       'title', 'slug', 'status', 'location', 'description', 'price', 'priceType', 'priceDaily',
-      'priceMonthly', 'priceFrom', 'images', 'image', 'gallery', 'updatedAt',
+      'priceMonthly', 'priceFrom', 'images', 'image', 'gallery', 'seo', 'updatedAt',
       'createdAt', 'bedrooms', 'bathrooms',
     ]),
     fetchCollection('blogs', ['published', 'Published'], [
@@ -334,7 +336,7 @@ export async function generateSitemap() {
     new Date(b.publishedAt || b.createdAt || 0).getTime() -
     new Date(a.publishedAt || a.createdAt || 0).getTime()
   );
-  const properties = allProperties.filter((property) => property.title && propertyPath(property));
+  const properties = allProperties.filter((property) => property.title && !isHiddenFromSearch(property) && propertyPath(property));
   const newestFirst = (a, b) =>
     new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime();
   const sales = properties.filter((property) => propertyPath(property)?.startsWith('/sales/')).sort(newestFirst);
@@ -778,7 +780,7 @@ export async function generateSitemap() {
       const location = property.location || 'Kenya';
       const description = makeMetaDescription(property.description, name, location);
       const image = asAbsoluteImage(property.images?.[0] || property.image || property.gallery?.[0]);
-      const title = formatListingTitle(name, location);
+      const title = formatListingTitle(name, location, compactListingPrice(property));
       const price = formatPrice(property) || 'Price on request';
       const parentPath = route.startsWith('/rentals/') ? '/rentals' : '/sales';
       const parentLabel = route.startsWith('/rentals/') ? 'Rentals' : 'Sales';

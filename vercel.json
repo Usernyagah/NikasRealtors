@@ -256,39 +256,6 @@
       ],
       "destination": "https://nikasrealtors.com/:path*",
       "statusCode": 301
-    },
-    // Redirect old Firebase document ID-based URLs to canonical slug-based URLs
-    // Firestore document IDs are typically 20+ character alphanumeric strings without hyphens
-    {
-      "source": "/sales/[a-z0-9]{20,}",
-      "destination": "/sales",
-      "statusCode": 301
-    },
-    {
-      "source": "/rentals/[a-z0-9]{20,}",
-      "destination": "/rentals",
-      "statusCode": 301
-    },
-    {
-      "source": "/properties/[a-z0-9]{20,}",
-      "destination": "/sales",
-      "statusCode": 301
-    },
-    // Redirect specific known old ID patterns (if any were indexed)
-    {
-      "source": "/sales/0J3wkTrAuMCBP0FmuYfD",
-      "destination": "/sales",
-      "statusCode": 301
-    },
-    {
-      "source": "/rentals/0J3wkTrAuMCBP0FmuYfD",
-      "destination": "/rentals",
-      "statusCode": 301
-    },
-    {
-      "source": "/properties/0J3wkTrAuMCBP0FmuYfD",
-      "destination": "/sales",
-      "statusCode": 301
     }
   ],
   "headers": [

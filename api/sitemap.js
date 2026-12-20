@@ -6,6 +6,7 @@ import {
   propertyPath,
   toDate,
 } from "./_firestore.js";
+import { isHiddenFromSearch } from "../src/utils/propertySlug.js";
 import { mediaVideoId } from "../src/utils/youtubeId.js";
 
 export const config = { runtime: "edge" };
@@ -19,7 +20,7 @@ export default async function handler(request) {
         "name", "slug", "seo", "updatedAt", "publishedAt", "createdAt",
       ]),
       fetchAllPropertiesNormalized([
-        "title", "location", "status", "slug", "updatedAt", "createdAt",
+        "title", "location", "status", "slug", "seo", "updatedAt", "createdAt",
       ]),
       fetchRestCollectionByStatuses("blogs", ["published", "Published"], [
         "title", "status", "publishedAt", "createdAt", "updatedAt",
@@ -38,7 +39,7 @@ export default async function handler(request) {
       .sort(newestFirst);
 
     const properties = allProperties
-      .filter((p) => p.title && propertyPath(p))
+      .filter((p) => p.title && !isHiddenFromSearch(p) && propertyPath(p))
       .sort(newestFirst);
 
     const blogs = allBlogs

@@ -15,15 +15,17 @@ import {
 } from "./_firestore.js";
 import {
   buildPropertyBaseSlug,
+  compactListingPrice,
   formatListingLead,
   formatListingTitle,
+  isHiddenFromSearch,
   normalizePropertyDescription,
   normalizePropertyTitle,
 } from "../src/utils/propertySlug.js";
 
 const PROPERTY_FIELDS = [
   "title", "slug", "status", "location", "description", "price", "priceDaily",
-  "priceMonthly", "priceFrom", "images", "image", "gallery", "bedrooms", "bathrooms", "createdAt",
+  "priceMonthly", "priceFrom", "images", "image", "gallery", "bedrooms", "bathrooms", "createdAt", "seo",
 ];
 
 const newestFirst = (a, b) =>
@@ -42,7 +44,7 @@ const getPropertyDetailMetadata = (property, relatedProperties = []) => {
   const location = property.location || "Kenya";
   const name = normalizePropertyTitle(property.title || "Property");
   const fullDesc = normalizePropertyDescription(property.description || "");
-  const title = formatListingTitle(name, location);
+  const title = formatListingTitle(name, location, compactListingPrice(property));
   const bedrooms = property.bedrooms ? `${property.bedrooms} bedroom${property.bedrooms > 1 ? "s" : ""}` : "";
   const rawPrice = property.priceMonthly || property.priceDaily || property.price;
   const priceText = rawPrice ? `KES ${Number(rawPrice).toLocaleString("en-KE")}` : "";
@@ -136,8 +138,8 @@ export default async function handler(request) {
             description: makeMetaDescription(p.shortDescription, p.name, p.location || "Kenya"),
           }));
 
-        const saleItems = allProperties.filter((p) => p.title && propertyPath(p)?.startsWith("/sales/")).sort(newestFirst).map(toPropertyItem);
-        const rentalItems = allProperties.filter((p) => p.title && propertyPath(p)?.startsWith("/rentals/")).sort(newestFirst).map(toPropertyItem);
+        const saleItems = allProperties.filter((p) => p.title && !isHiddenFromSearch(p) && propertyPath(p)?.startsWith("/sales/")).sort(newestFirst).map(toPropertyItem);
+        const rentalItems = allProperties.filter((p) => p.title && !isHiddenFromSearch(p) && propertyPath(p)?.startsWith("/rentals/")).sort(newestFirst).map(toPropertyItem);
         const featured = [...projectItems.slice(0, 6), ...saleItems.slice(0, 24), ...rentalItems.slice(0, 12)];
 
         return htmlResponse(injectMetadata(html, {
@@ -178,7 +180,7 @@ export default async function handler(request) {
         const allProperties = await fetchAllPropertiesNormalized(PROPERTY_FIELDS);
         const prefix = isRentals ? "/rentals/" : "/sales/";
         const items = allProperties
-          .filter((p) => p.title && propertyPath(p)?.startsWith(prefix))
+          .filter((p) => p.title && !isHiddenFromSearch(p) && propertyPath(p)?.startsWith(prefix))
           .sort(newestFirst)
           .map(toPropertyItem);
 
@@ -269,11 +271,12 @@ export default async function handler(request) {
     const isRental = property.status === "for-rent" || property.status === "For Rent";
     const prefix = isRental ? "/rentals/" : "/sales/";
     const related = allProperties
-      .filter((p) => propertyPath(p)?.startsWith(prefix))
+      .filter((p) => !isHiddenFromSearch(p) && propertyPath(p)?.startsWith(prefix))
       .sort(newestFirst);
 
     const metadata = getPropertyDetailMetadata(property, related);
-    return htmlResponse(injectMetadata(html, metadata), 200, false);
+    const hidden = isHiddenFromSearch(property);
+    return htmlResponse(injectMetadata(html, { ...metadata, noindex: hidden }), 200, hidden);
   } catch (error) {
     console.error("Failed to render property metadata:", error);
     return new Response("Unable to render property metadata", {

@@ -22,7 +22,7 @@ export const organizationJsonLd = {
   "@context": "https://schema.org",
   "@type": ["RealEstateAgent", "LocalBusiness", "Organization"],
   name: "Nikas Realty",
-  alternateName: ["Nikas Realty Kenya", "nikasrealtors"],
+  alternateName: ["Nikas Realty Kenya", "Nikas Realtor", "nikasrealtors", "nikasrealtor"],
   url: SITE_URL,
   logo: `${SITE_URL}/logo.png`,
   image: `${SITE_URL}/logo.png`,

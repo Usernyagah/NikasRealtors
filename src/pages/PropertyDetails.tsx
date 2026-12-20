@@ -17,7 +17,7 @@ import { formatPostedDate } from "@/utils/dateUtils";
 import { getPropertyAmenities } from "@/utils/propertyUtils";
 import { hasAvailableUnitsData } from "@/utils/propertyFormUtils";
 import { getPropertyDetailPath } from "@/utils/propertyRoutes";
-import { formatListingLead, formatListingTitle } from "@/utils/propertySlug";
+import { compactListingPrice, formatListingLead, formatListingTitle } from "@/utils/propertySlug";
 import SEO from "@/components/SEO";
 import { SITE_URL, absoluteUrl } from "@/config/seo";
 import { parsePrice } from "@/data/properties";
@@ -208,7 +208,7 @@ const PropertyDetailsPage = () => {
     : absoluteUrl(displayImages[0] || "/logo.png");
 
   // Enhanced SEO title with location, type, and Nairobi/Kenya
-  const seoTitle = formatListingTitle(property.title, property.location);
+  const seoTitle = formatListingTitle(property.title, property.location, compactListingPrice(property));
 
   // Enhanced meta description with key details (150-160 characters)
   const seoDescription = (() => {

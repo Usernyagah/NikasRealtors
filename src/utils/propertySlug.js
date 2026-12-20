@@ -150,8 +150,34 @@ export const appendLocation = (name, location, separator = " ") => {
 export const formatListingLead = (name, location) =>
   appendLocation(name || "Property", location, " in ") || "Property";
 
-export const formatListingTitle = (name, location) =>
-  `${formatListingLead(name, location)} | Nikas Realty`;
+export const compactListingPrice = (property) => {
+  const raw = property?.priceMonthly || property?.priceDaily || property?.price || property?.priceFrom;
+  if (raw === undefined || raw === null || raw === "") return "";
+  const num = typeof raw === "number" ? raw : Number(String(raw).replace(/,/g, ""));
+  if (!Number.isFinite(num) || num <= 0) return "";
+  const period = property?.priceMonthly ? "/mo" : property?.priceDaily ? "/day" : "";
+  if (num >= 1000000) {
+    const millions = Math.round((num / 1000000) * 10) / 10;
+    const text = Number.isInteger(millions) ? String(millions) : String(millions);
+    return `KES ${text}M${period}`;
+  }
+  return `KES ${Math.round(num).toLocaleString("en-KE")}${period}`;
+};
+
+export const formatListingTitle = (name, location, extra = "") => {
+  const lead = formatListingLead(name, location);
+  const detail = String(extra || "").trim();
+  const withDetail = detail && !lead.toLowerCase().includes(detail.toLowerCase())
+    ? `${lead} – ${detail}`
+    : lead;
+  return `${withDetail} | Nikas Realty`;
+};
+
+export const isHiddenFromSearch = (property) => {
+  const status = String(property?.status || "").toLowerCase();
+  if (status === "sold") return true;
+  return property?.seo?.searchEngineIndexing === "noindex";
+};
 
 export const buildPropertyBaseSlug = (property) => {
   // If the stored slug looks like a random document ID (alphanumeric, no hyphens, 20+ chars),

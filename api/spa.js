@@ -97,5 +97,26 @@ export default async function handler(request) {
     }
   }
 
+  // A listing URL with no prerendered file must not inherit the homepage
+  // title and canonical. Crawlers that miss the bot rewrite would otherwise
+  // treat every listing as a copy of the homepage.
+  if (DYNAMIC_PATH.test(path)) {
+    const section = path.split("/")[1];
+    const label = section === "blog"
+      ? "Article"
+      : section === "media"
+        ? "Property video"
+        : section === "projects"
+          ? "Project"
+          : "Property listing";
+    const output = stripJsonLd(injectMetadata(shell, {
+      title: `${label} | Nikas Realty`,
+      description: "View this Nikas Realty page for apartments and homes for sale and rent in Kenya.",
+      canonicalUrl: `${SITE_URL}${path}`,
+      image: `${SITE_URL}/logo.png`,
+    }));
+    return htmlResponse(output, 200, false);
+  }
+
   return htmlResponse(shell, 200, false);
 }

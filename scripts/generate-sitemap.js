@@ -206,7 +206,7 @@ const renderLinks = (items) => items.map((item) => `
         ${item.description ? `<p>${escapeHtml(item.description)}</p>` : ''}
       </li>`).join('');
 
-const makePageHtml = ({ title, description, path: pagePath, image, type = 'website', structuredData, content }) => {
+const makePageHtml = ({ title, description, path: pagePath, image, type = 'website', structuredData, content, initialProperty }) => {
   const url = `${SITE_URL}${pagePath === '/' ? '' : pagePath}`;
   const safeJsonLd = JSON.stringify(structuredData).replaceAll('<', '\\u003c');
   let html = htmlTemplate;
@@ -222,7 +222,10 @@ const makePageHtml = ({ title, description, path: pagePath, image, type = 'websi
   html = html.replace(/<meta\s+name="twitter:description"[^>]*>/i, `<meta name="twitter:description" content="${escapeHtml(description)}" />`);
   html = html.replace(/<meta\s+name="twitter:image"[^>]*>/i, `<meta name="twitter:image" content="${escapeHtml(image)}" />`);
   html = html.replace(/<link\s+rel="canonical"[^>]*>/i, `<link rel="canonical" href="${escapeHtml(url)}" />`);
-  html = html.replace('</head>', `<script type="application/ld+json" data-nikas-seo-jsonld="true">${safeJsonLd}</script>\n  </head>`);
+  const initialDataTag = initialProperty
+    ? `\n  <script id="nikas-initial-property" type="application/json">${JSON.stringify(initialProperty).replaceAll('<', '\\u003c')}</script>`
+    : '';
+  html = html.replace('</head>', `<script type="application/ld+json" data-nikas-seo-jsonld="true">${safeJsonLd}</script>${initialDataTag}\n  </head>`);
   html = html.replace('<div id="root"></div>', `<div id="root">${content}</div>`);
   return html;
 };
@@ -302,14 +305,16 @@ export async function generateSitemap() {
       'developer', 'updatedAt', 'publishedAt', 'createdAt',
     ]),
     fetchCollection('properties', ['for-sale', 'For Sale'], [
-      'title', 'slug', 'status', 'location', 'description', 'price', 'priceType', 'priceDaily',
-      'priceMonthly', 'priceFrom', 'images', 'image', 'gallery', 'seo', 'updatedAt',
-      'createdAt', 'bedrooms', 'bathrooms',
+      'title', 'slug', 'status', 'location', 'description', 'type', 'price', 'priceType', 'priceDaily',
+      'priceMonthly', 'priceFrom', 'images', 'image', 'gallery', 'seo', 'updatedAt', 'size', 'featured',
+      'offplan', 'projectStage', 'amenities', 'features', 'paymentOptions', 'paymentPlan',
+      'availableUnits', 'completionDate', 'createdAt', 'bedrooms', 'bathrooms',
     ]),
     fetchCollection('properties', ['for-rent', 'For Rent'], [
-      'title', 'slug', 'status', 'location', 'description', 'price', 'priceType', 'priceDaily',
-      'priceMonthly', 'priceFrom', 'images', 'image', 'gallery', 'seo', 'updatedAt',
-      'createdAt', 'bedrooms', 'bathrooms',
+      'title', 'slug', 'status', 'location', 'description', 'type', 'price', 'priceType', 'priceDaily',
+      'priceMonthly', 'priceFrom', 'images', 'image', 'gallery', 'seo', 'updatedAt', 'size', 'featured',
+      'offplan', 'projectStage', 'amenities', 'features', 'paymentOptions', 'paymentPlan',
+      'availableUnits', 'completionDate', 'createdAt', 'bedrooms', 'bathrooms',
     ]),
     fetchCollection('blogs', ['published', 'Published'], [
       'title', 'summary', 'content', 'image', 'author', 'status',
@@ -796,6 +801,7 @@ export async function generateSitemap() {
         title,
         description,
         image,
+        initialProperty: property,
         structuredData: propertyStructuredData(property, route, name, description, image, location),
         content: `<main><nav aria-label="Breadcrumb"><a href="/">Home</a> · <a href="${parentPath}">${parentLabel}</a></nav><h1>${escapeHtml(name)}</h1><p>${escapeHtml(location)}</p><p>${escapeHtml(price)}</p><p>${escapeHtml(property.description || description)}</p><section aria-label="More Properties"><h2>More Properties in Kenya</h2><ul>${relatedLinks.join('')}</ul></section><p><a href="${parentPath}">Browse more properties</a></p></main>`,
       });

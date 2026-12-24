@@ -23,6 +23,9 @@ import {
 const COLLECTION_NAME = 'properties';
 
 let allPropertiesCache: { data: Property[]; expiresAt: number } | null = null;
+let inFlightAllPromise: Promise<Property[]> | null = null;
+let slugIndexCache: { data: Property[]; expiresAt: number } | null = null;
+let inFlightSlugIndexPromise: Promise<Property[]> | null = null;
 const CACHE_TTL_MS = 60_000;
 
 const normalizePropertyRecord = (data: Record<string, any>): Property => ({
@@ -37,9 +40,56 @@ const fetchPropertyRestById = async (id: string): Promise<Property | null> => {
   return doc ? normalizePropertyRecord(doc) : null;
 };
 
+const fetchPropertyRestBySlug = async (slug: string): Promise<Property | null> => {
+  const docs = await fetchRestCollection(COLLECTION_NAME, {
+    from: [{ collectionId: COLLECTION_NAME }],
+    where: {
+      fieldFilter: {
+        field: { fieldPath: 'slug' },
+        op: 'EQUAL',
+        value: { stringValue: slug },
+      },
+    },
+    limit: 1,
+  });
+  return docs[0] ? normalizePropertyRecord(docs[0]) : null;
+};
+
+const fetchSlugIndexRest = async (): Promise<Property[]> => {
+  if (slugIndexCache && slugIndexCache.expiresAt > Date.now()) {
+    return slugIndexCache.data;
+  }
+  if (!inFlightSlugIndexPromise) {
+    inFlightSlugIndexPromise = fetchRestCollection(COLLECTION_NAME, {
+      select: {
+        fields: [
+          { fieldPath: 'title' },
+          { fieldPath: 'slug' },
+          { fieldPath: 'location' },
+          { fieldPath: 'status' },
+          { fieldPath: 'createdAt' },
+        ],
+      },
+      from: [{ collectionId: COLLECTION_NAME }],
+      limit: 1000,
+    })
+      .then((docs) => {
+        const resolved = assignUniquePropertySlugs(docs.map(normalizePropertyRecord)) as Property[];
+        slugIndexCache = { data: resolved, expiresAt: Date.now() + CACHE_TTL_MS };
+        return resolved;
+      })
+      .finally(() => {
+        inFlightSlugIndexPromise = null;
+      });
+  }
+  return inFlightSlugIndexPromise;
+};
+
 const fetchPropertiesRestAll = async (): Promise<Property[]> => {
   const docs = await fetchRestCollection(COLLECTION_NAME);
-  return assignUniquePropertySlugs(docs.map(normalizePropertyRecord)) as Property[];
+  const resolved = assignUniquePropertySlugs(docs.map(normalizePropertyRecord)) as Property[];
+  allPropertiesCache = { data: resolved, expiresAt: Date.now() + CACHE_TTL_MS };
+  return resolved;
 };
 
 export interface AvailableUnitItem {
@@ -125,84 +175,53 @@ export const propertiesService = {
     page?: number;
     limit?: number;
   }) {
-    try {
-      if (import.meta.env.DEV) {
-        console.log('Fetching properties with filters:', filters);
+    const applyFilterAndPage = (input: Property[]) => {
+      let result = this.applyClientSideFilters(input, filters);
+      if (filters?.page && filters?.limit) {
+        const startIndex = (filters.page - 1) * filters.limit;
+        result = result.slice(startIndex, startIndex + filters.limit);
       }
+      return result;
+    };
 
-      // Try optimized query first (if indexes exist)
+    const isUnfiltered = !filters?.type && !filters?.status && filters?.featured === undefined;
+    if (isUnfiltered && allPropertiesCache && allPropertiesCache.expiresAt > Date.now()) {
+      return applyFilterAndPage(allPropertiesCache.data);
+    }
+
+    if (isUnfiltered && inFlightAllPromise) {
+      const shared = await inFlightAllPromise;
+      return applyFilterAndPage(shared);
+    }
+
+    const executeFetch = async (): Promise<Property[]> => {
       try {
-        let q = query(collection(db, COLLECTION_NAME));
-
-        // Apply simple filters that work well with indexes
-        if (filters?.type && filters.type !== 'all') {
-          q = query(q, where('type', '==', filters.type));
-        }
-        if (filters?.status && filters.status !== 'all') {
-          q = query(q, where('status', '==', filters.status));
-        }
-        if (filters?.featured !== undefined) {
-          q = query(q, where('featured', '==', filters.featured));
-        }
-
-        // Try to apply sorting if we have minimal filters
-        if (filters?.sortBy && (!filters?.type || filters.type === 'all') && (!filters?.status || filters.status === 'all')) {
-          const sortOrder = filters.order === 'desc' ? 'desc' : 'asc';
-          q = query(q, orderBy(filters.sortBy, sortOrder));
-        } else if (filters?.sortBy) {
-          // If we have filters, try orderBy on createdAt (most common index)
-          q = query(q, orderBy('createdAt', 'desc'));
-        }
-
-        const querySnapshot = await withTimeout(getDocs(q));
-        let properties = querySnapshot.docs.map(doc => {
-          const data = doc.data();
-          return normalizePropertyRecord({
-            id: doc.id,
-            ...data,
-            createdAt: data.createdAt?.toDate(),
-            updatedAt: data.updatedAt?.toDate(),
-          });
-        });
-
-        // Resolve collision-free readable slugs deterministically when fetching unfiltered collection
-        const isUnfiltered = !filters?.type && !filters?.status && filters?.featured === undefined;
-        if (isUnfiltered) {
-          properties = assignUniquePropertySlugs(properties) as Property[];
-          allPropertiesCache = { data: properties, expiresAt: Date.now() + CACHE_TTL_MS };
-        } else {
-          properties = assignUniquePropertySlugs(properties) as Property[];
-        }
-
         if (import.meta.env.DEV) {
-          console.log(`Fetched ${properties.length} properties from Firestore`);
-          if (properties.length > 0) {
-            const sample = properties[0];
-            console.log('Sample property structure:', {
-              id: sample.id,
-              title: sample.title,
-              images: sample.images,
-              image: sample.image,
-              hasImages: !!sample.images && sample.images.length > 0
-            });
+          console.log('Fetching properties with filters:', filters);
+        }
+
+        // Try optimized query first (if indexes exist)
+        try {
+          let q = query(collection(db, COLLECTION_NAME));
+
+          if (filters?.type && filters.type !== 'all') {
+            q = query(q, where('type', '==', filters.type));
           }
-        }
+          if (filters?.status && filters.status !== 'all') {
+            q = query(q, where('status', '==', filters.status));
+          }
+          if (filters?.featured !== undefined) {
+            q = query(q, where('featured', '==', filters.featured));
+          }
 
-        // Apply remaining filters client-side
-        properties = this.applyClientSideFilters(properties, filters);
+          if (filters?.sortBy && (!filters?.type || filters.type === 'all') && (!filters?.status || filters.status === 'all')) {
+            const sortOrder = filters.order === 'desc' ? 'desc' : 'asc';
+            q = query(q, orderBy(filters.sortBy, sortOrder));
+          } else if (filters?.sortBy) {
+            q = query(q, orderBy('createdAt', 'desc'));
+          }
 
-        // Apply pagination after filtering
-        if (filters?.page && filters?.limit) {
-          const startIndex = (filters.page - 1) * filters.limit;
-          properties = properties.slice(startIndex, startIndex + filters.limit);
-        }
-
-        return properties;
-      } catch (indexError: any) {
-        // If composite index is missing, fetch all and filter/order client-side
-        if (indexError.code === 'failed-precondition' || indexError.message?.includes('index')) {
-          console.warn('Firestore composite index missing, filtering client-side:', indexError.message);
-          const querySnapshot = await withTimeout(getDocs(collection(db, COLLECTION_NAME)));
+          const querySnapshot = await withTimeout(getDocs(q));
           let properties = assignUniquePropertySlugs(
             querySnapshot.docs.map(doc => {
               const data = doc.data();
@@ -214,60 +233,58 @@ export const propertiesService = {
               });
             })
           ) as Property[];
-          allPropertiesCache = { data: properties, expiresAt: Date.now() + CACHE_TTL_MS };
 
-          if (import.meta.env.DEV) {
-            console.log(`Fetched ${properties.length} properties from Firestore (fallback mode)`);
-            if (properties.length > 0) {
-              const sample = properties[0];
-              console.log('Sample property structure (fallback):', {
-                id: sample.id,
-                title: sample.title,
-                images: sample.images,
-                image: sample.image,
-                hasImages: !!sample.images && sample.images.length > 0
-              });
-            }
-          }
-
-          // Apply all filters and sorting client-side
-          properties = this.applyClientSideFilters(properties, filters);
-
-          // Apply pagination
-          if (filters?.page && filters?.limit) {
-            const startIndex = (filters.page - 1) * filters.limit;
-            properties = properties.slice(startIndex, startIndex + filters.limit);
+          if (isUnfiltered) {
+            allPropertiesCache = { data: properties, expiresAt: Date.now() + CACHE_TTL_MS };
           }
 
           return properties;
+        } catch (indexError: any) {
+          if (indexError.code === 'failed-precondition' || indexError.message?.includes('index')) {
+            console.warn('Firestore composite index missing, filtering client-side:', indexError.message);
+            const querySnapshot = await withTimeout(getDocs(collection(db, COLLECTION_NAME)));
+            const properties = assignUniquePropertySlugs(
+              querySnapshot.docs.map(doc => {
+                const data = doc.data();
+                return normalizePropertyRecord({
+                  id: doc.id,
+                  ...data,
+                  createdAt: data.createdAt?.toDate(),
+                  updatedAt: data.updatedAt?.toDate(),
+                });
+              })
+            ) as Property[];
+            allPropertiesCache = { data: properties, expiresAt: Date.now() + CACHE_TTL_MS };
+            return properties;
+          }
+          throw indexError;
         }
-        throw indexError;
-      }
-    } catch (error: any) {
-      console.error('Error fetching properties via SDK, trying REST fallback:', error);
-      try {
-        const restProperties = await fetchPropertiesRestAll();
-        let properties = this.applyClientSideFilters(restProperties, filters);
-        if (filters?.page && filters?.limit) {
-          const startIndex = (filters.page - 1) * filters.limit;
-          properties = properties.slice(startIndex, startIndex + filters.limit);
+      } catch (error: any) {
+        console.error('Error fetching properties via SDK, trying REST fallback:', error);
+        try {
+          return await fetchPropertiesRestAll();
+        } catch (restError) {
+          console.error('REST fallback failed for getAll:', restError);
         }
-        return properties;
-      } catch (restError) {
-        console.error('REST fallback failed for getAll:', restError);
-      }
 
-      // Provide helpful error messages
-      if (error.code === 'permission-denied') {
-        throw new Error('Permission denied. Please check Firestore security rules allow read access to the "properties" collection.');
-      } else if (error.code === 'unavailable') {
-        throw new Error('Firestore is unavailable. Please check your internet connection and Firebase configuration.');
-      } else if (error.code === 'unauthenticated') {
-        throw new Error('Authentication required. Please check Firebase Auth configuration.');
-      }
+        if (error.code === 'permission-denied') {
+          throw new Error('Permission denied. Please check Firestore security rules allow read access to the "properties" collection.');
+        } else if (error.code === 'unavailable') {
+          throw new Error('Firestore is unavailable. Please check your internet connection and Firebase configuration.');
+        } else if (error.code === 'unauthenticated') {
+          throw new Error('Authentication required. Please check Firebase Auth configuration.');
+        }
 
-      throw error;
-    }
+        throw error;
+      }
+    };
+
+    const runPromise = isUnfiltered
+      ? (inFlightAllPromise = executeFetch().finally(() => { inFlightAllPromise = null; }))
+      : executeFetch();
+
+    const baseList = await runPromise;
+    return applyFilterAndPage(baseList);
   },
 
   // Helper method to apply client-side filters
@@ -415,7 +432,7 @@ export const propertiesService = {
     }
   },
 
-  // Resolve a property by readable slug OR legacy document ID (with collision-free slug attached)
+  // Resolve a property by readable slug OR legacy document ID without downloading the full 1.16MB collection
   async getBySlugOrId(slugOrId: string): Promise<{ property: Property | null; matchedById: boolean }> {
     const clean = decodeURIComponent(slugOrId).trim();
     if (!clean) return { property: null, matchedById: false };
@@ -433,11 +450,55 @@ export const propertiesService = {
       if (cachedHit) return cachedHit;
     }
 
+    // 1. Fast single-slug lookup (~14 KB, < 1s)
+    if (clean.includes('-')) {
+      try {
+        const directBySlug = await fetchPropertyRestBySlug(clean);
+        if (directBySlug) {
+          return {
+            property: { ...directBySlug, slug: directBySlug.slug || clean },
+            matchedById: false,
+          };
+        }
+      } catch {
+        // Continue to lightweight index fallback
+      }
+    } else if (/^[a-zA-Z0-9_-]{15,}$/.test(clean)) {
+      // 2. Legacy random-ID lookup: fetch single document directly (~14 KB)
+      try {
+        const directById = await this.getById(clean);
+        if (directById) {
+          return {
+            property: { ...directById, slug: directById.slug || buildPropertyBaseSlug(directById) },
+            matchedById: true,
+          };
+        }
+      } catch {
+        // Continue to lightweight index fallback
+      }
+    }
+
+    // 3. Lightweight 5-field slug index lookup (~94 KB vs 1.16 MB), then fetch single full doc by ID
+    try {
+      const indexList = await fetchSlugIndexRest();
+      const indexHit = findInList(indexList);
+      if (indexHit?.property?.id) {
+        const fullDoc = await this.getById(indexHit.property.id);
+        if (fullDoc) {
+          return {
+            property: { ...fullDoc, slug: indexHit.property.slug },
+            matchedById: indexHit.matchedById,
+          };
+        }
+      }
+    } catch {
+      // Fall back to full collection lookup
+    }
+
     const all = await this.getAll();
     const hit = findInList(all);
     if (hit) return hit;
 
-    // Fallback direct ID lookup in case a property was just created
     const direct = await this.getById(clean);
     if (direct) {
       return {
@@ -495,6 +556,7 @@ export const propertiesService = {
         updatedAt: Timestamp.now(),
       };
       allPropertiesCache = null;
+      slugIndexCache = null;
 
       if (import.meta.env.DEV) {
         console.log('Creating property with data:', propertyData);
@@ -584,6 +646,8 @@ export const propertiesService = {
 
       await updateDoc(docRef, updateData);
       allPropertiesCache = null;
+      slugIndexCache = null;
+      slugIndexCache = null;
 
       // Silent success (only log errors)
 
@@ -622,6 +686,8 @@ export const propertiesService = {
       const docRef = doc(db, COLLECTION_NAME, id);
       await deleteDoc(docRef);
       allPropertiesCache = null;
+      slugIndexCache = null;
+      slugIndexCache = null;
     } catch (error) {
       console.error('Error deleting property:', error);
       throw error;

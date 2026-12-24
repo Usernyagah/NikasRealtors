@@ -141,13 +141,14 @@ export const propertyPath = (property) => {
 
 export const fetchAllPropertiesNormalized = async (fieldPaths) => {
   const fields = fieldPaths
-    ? Array.from(new Set([...fieldPaths, "title", "location", "status", "slug", "createdAt"]))
+    ? Array.from(new Set([...fieldPaths, "title", "location", "status", "slug", "createdAt", "seo"]))
     : undefined;
-  const [salesDocs, rentalDocs] = await Promise.all([
+  const [salesDocs, rentalDocs, soldDocs] = await Promise.all([
     fetchRestCollectionByStatuses("properties", ["for-sale", "For Sale"], fields),
     fetchRestCollectionByStatuses("properties", ["for-rent", "For Rent"], fields),
+    fetchRestCollectionByStatuses("properties", ["sold", "Sold"], fields),
   ]);
-  const normalized = [...salesDocs, ...rentalDocs].map((p) => ({
+  const normalized = [...salesDocs, ...rentalDocs, ...soldDocs].map((p) => ({
     ...p,
     title: normalizePropertyTitle(p.title),
     description: p.description !== undefined ? normalizePropertyDescription(p.description) : p.description,
@@ -172,7 +173,7 @@ export const renderListingItems = (items) => items.map((item) => `
       </li>`).join("");
 
 export const injectMetadata = (html, metadata) => {
-  const { title, description, canonicalUrl, image, type, schema, bodyHtml, noindex = false } = metadata;
+  const { title, description, canonicalUrl, image, type, schema, bodyHtml, initialPropertyJson, noindex = false } = metadata;
   const replaceTag = (source, expression, tag) => source.replace(expression, tag);
 
   let output = replaceTag(html, /<title>[\s\S]*?<\/title>/i, `<title>${escapeHtml(title)}</title>`);
@@ -210,11 +211,19 @@ export const injectMetadata = (html, metadata) => {
     `<link rel="canonical" href="${escapeHtml(canonicalUrl)}" />`);
 
   output = output.replace(/<script\s+type=["']application\/ld\+json["']\s+data-nikas-seo-jsonld=["']true["']>[\s\S]*?<\/script>\s*/gi, "");
+  output = output.replace(/<script\s+id=["']nikas-initial-property["'][^>]*>[\s\S]*?<\/script>\s*/gi, "");
   if (schema) {
     const safeSchema = JSON.stringify(schema).replaceAll("<", "\\u003c");
     output = output.replace(
       "</head>",
       `<script type="application/ld+json" data-nikas-seo-jsonld="true">${safeSchema}</script>\n  </head>`
+    );
+  }
+  if (initialPropertyJson) {
+    const safeJson = JSON.stringify(initialPropertyJson).replaceAll("<", "\\u003c");
+    output = output.replace(
+      "</head>",
+      `<script id="nikas-initial-property" type="application/json">${safeJson}</script>\n  </head>`
     );
   }
 

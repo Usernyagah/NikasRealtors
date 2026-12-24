@@ -17,26 +17,81 @@ import { formatPostedDate } from "@/utils/dateUtils";
 import { getPropertyAmenities } from "@/utils/propertyUtils";
 import { hasAvailableUnitsData } from "@/utils/propertyFormUtils";
 import { getPropertyDetailPath } from "@/utils/propertyRoutes";
-import { compactListingPrice, formatListingLead, formatListingTitle } from "@/utils/propertySlug";
+import { buildPropertyBaseSlug, compactListingPrice, formatListingLead, formatListingTitle, normalizePropertyDescription, normalizePropertyTitle } from "@/utils/propertySlug";
 import SEO from "@/components/SEO";
 import { SITE_URL, absoluteUrl } from "@/config/seo";
 import { parsePrice } from "@/data/properties";
+
+const readInitialProperty = (routeSegment?: string): Property | null => {
+  if (typeof document === "undefined" || !routeSegment) return null;
+  try {
+    const el = document.getElementById("nikas-initial-property");
+    if (!el?.textContent) return null;
+    const raw = JSON.parse(el.textContent) as Property;
+    if (!raw || typeof raw !== "object") return null;
+    const cleanTarget = decodeURIComponent(routeSegment).trim();
+    if (
+      raw.slug !== cleanTarget &&
+      raw.id !== cleanTarget &&
+      buildPropertyBaseSlug(raw) !== cleanTarget
+    ) return null;
+    return {
+      ...raw,
+      title: normalizePropertyTitle(raw.title),
+      description: normalizePropertyDescription(raw.description),
+      images: raw.images?.length ? raw.images : raw.image ? [raw.image] : [],
+      createdAt: raw.createdAt ? new Date(raw.createdAt) : undefined,
+      updatedAt: raw.updatedAt ? new Date(raw.updatedAt) : undefined,
+    };
+  } catch {
+    return null;
+  }
+};
+
+const readPreloadedHeadSeo = (fallbackPath: string) => {
+  if (typeof document === "undefined") {
+    return {
+      title: "Property Listing | Nikas Realty",
+      description: "View this apartment or home listing with Nikas Realty in Kenya.",
+      path: fallbackPath,
+    };
+  }
+  const docTitle = document.title?.trim();
+  const isHomepageDefault = !docTitle || docTitle === "Apartments & Homes for Sale and Rent in Kenya | Nikas Realty";
+  const metaDesc = document.querySelector('meta[name="description"]')?.getAttribute("content")?.trim();
+  const canonicalHref = document.querySelector('link[rel="canonical"]')?.getAttribute("href")?.trim();
+  return {
+    title: !isHomepageDefault ? docTitle : "Property Listing | Nikas Realty",
+    description: !isHomepageDefault && metaDesc
+      ? metaDesc
+      : "View this apartment or home listing with Nikas Realty in Kenya.",
+    path: canonicalHref || fallbackPath,
+  };
+};
 
 const PropertyDetailsPage = () => {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const location = useLocation();
   const routePrefix = location.pathname.startsWith("/rentals") ? "rentals" : "sales";
+  const [initialMatchedProperty] = useState<Property | null>(() => readInitialProperty(id));
   const [lightboxOpen, setLightboxOpen] = useState(false);
   const [selectedImage, setSelectedImage] = useState(0);
-  const [property, setProperty] = useState<Property | null>(null);
+  const [property, setProperty] = useState<Property | null>(initialMatchedProperty);
   const [matchedById, setMatchedById] = useState(false);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(!initialMatchedProperty);
   const [fetchError, setFetchError] = useState(false);
 
   useEffect(() => {
     if (!id) {
       setLoading(false);
+      return;
+    }
+    const preloaded = readInitialProperty(id);
+    if (preloaded) {
+      setProperty(preloaded);
+      setLoading(false);
+      setFetchError(false);
       return;
     }
     let active = true;
@@ -129,12 +184,13 @@ const PropertyDetailsPage = () => {
     );
 
   if (loading) {
+    const preloadedSeo = readPreloadedHeadSeo(id ? `/${routePrefix}/${encodeURIComponent(id)}` : `/${routePrefix}`);
     return (
       <div className="min-h-screen">
         <SEO
-          title="Property Listing | Nikas Realty"
-          description="View this apartment or home listing with Nikas Realty in Kenya."
-          path={id ? `/${routePrefix}/${encodeURIComponent(id)}` : `/${routePrefix}`}
+          title={preloadedSeo.title}
+          description={preloadedSeo.description}
+          path={preloadedSeo.path}
         />
         <Navbar />
         <div className="container mx-auto px-4 lg:px-8 pt-28 pb-24 flex justify-center">
@@ -146,12 +202,13 @@ const PropertyDetailsPage = () => {
   }
 
   if (fetchError) {
+    const preloadedSeo = readPreloadedHeadSeo(id ? `/${routePrefix}/${encodeURIComponent(id)}` : `/${routePrefix}`);
     return (
       <div className="min-h-screen">
         <SEO
-          title="Property Listing | Nikas Realty"
-          description="View this apartment or home listing with Nikas Realty in Kenya."
-          path={id ? `/${routePrefix}/${encodeURIComponent(id)}` : `/${routePrefix}`}
+          title={preloadedSeo.title}
+          description={preloadedSeo.description}
+          path={preloadedSeo.path}
         />
         <Navbar />
         <div className="container mx-auto px-4 lg:px-8 pt-28 pb-24 text-center space-y-4">

@@ -24,8 +24,15 @@ import {
 } from "../src/utils/propertySlug.js";
 
 const PROPERTY_FIELDS = [
-  "title", "slug", "status", "location", "description", "price", "priceDaily",
-  "priceMonthly", "priceFrom", "images", "image", "gallery", "bedrooms", "bathrooms", "createdAt", "seo",
+  "title", "slug", "status", "location", "description", "type", "price", "priceType",
+  "priceDaily", "priceMonthly", "priceFrom", "images", "image", "gallery",
+  "bedrooms", "bathrooms", "size", "featured", "offplan", "projectStage",
+  "amenities", "features", "paymentOptions", "paymentPlan", "availableUnits",
+  "completionDate", "createdAt", "updatedAt", "seo",
+];
+
+const PROPERTY_INDEX_FIELDS = [
+  "title", "slug", "status", "location", "createdAt", "seo",
 ];
 
 const newestFirst = (a, b) =>
@@ -72,6 +79,7 @@ const getPropertyDetailMetadata = (property, relatedProperties = []) => {
     description,
     canonicalUrl,
     image,
+    initialPropertyJson: { ...property, title: name, description: fullDesc },
     bodyHtml: `<main><nav aria-label="Breadcrumb"><a href="/">Home</a> · <a href="/${routePrefix}">${isRental ? "Rentals" : "Sales"}</a></nav><h1>${escapeHtml(name)}</h1><p>${escapeHtml(location)}</p><p>${escapeHtml(formatPrice(property) || "Price on request")}</p><p>${escapeHtml(fullDesc || description)}</p>${relatedLinks ? `<section aria-label="More Properties"><h2>More Properties in Kenya</h2><ul>${relatedLinks}</ul></section>` : ""}<p><a href="/${routePrefix}">Browse more properties</a></p></main>`,
     schema: {
       "@context": "https://schema.org",
@@ -223,13 +231,23 @@ export default async function handler(request) {
       }), 404, true);
     }
 
-    const allProperties = await fetchAllPropertiesNormalized(PROPERTY_FIELDS);
-    let property = allProperties.find((p) => p.slug === id) || null;
+    const allPropertyIndex = await fetchAllPropertiesNormalized(PROPERTY_INDEX_FIELDS);
+    let matchedEntry = allPropertyIndex.find((p) => p.slug === id) || null;
     let matchedById = false;
 
-    if (!property) {
-      property = allProperties.find((p) => p.id === id) || null;
-      if (property) matchedById = true;
+    if (!matchedEntry) {
+      matchedEntry = allPropertyIndex.find((p) => p.id === id) || null;
+      if (matchedEntry) matchedById = true;
+    }
+
+    let property = matchedEntry?.id ? await fetchRestDocById("properties", matchedEntry.id) : null;
+    if (property && matchedEntry) {
+      property = {
+        ...property,
+        title: normalizePropertyTitle(property.title),
+        description: normalizePropertyDescription(property.description),
+        slug: matchedEntry.slug,
+      };
     }
 
     if (!property) {
@@ -270,7 +288,7 @@ export default async function handler(request) {
 
     const isRental = property.status === "for-rent" || property.status === "For Rent";
     const prefix = isRental ? "/rentals/" : "/sales/";
-    const related = allProperties
+    const related = allPropertyIndex
       .filter((p) => !isHiddenFromSearch(p) && propertyPath(p)?.startsWith(prefix))
       .sort(newestFirst);
 

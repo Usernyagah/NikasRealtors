@@ -1,7 +1,6 @@
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Textarea } from '@/components/ui/textarea';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { ChevronDown, ChevronUp, Plus, Trash2 } from 'lucide-react';
 import type { AvailableUnitsSection } from '@/services/firestore/properties';
@@ -220,17 +219,6 @@ const AvailableUnitsBuilder = ({ value, onChange }: AvailableUnitsBuilderProps) 
               </div>
             </div>
           ))}
-        </div>
-
-        <div className="space-y-2">
-          <Label htmlFor="unitsClosing">Closing Paragraph (Optional)</Label>
-          <Textarea
-            id="unitsClosing"
-            rows={2}
-            value={section.closingParagraph ?? ''}
-            onChange={(e) => updateSection({ closingParagraph: e.target.value })}
-            placeholder="Optional closing note about the units..."
-          />
         </div>
       </CardContent>
     </Card>
